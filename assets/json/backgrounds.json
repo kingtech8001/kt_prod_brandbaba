@@ -1,0 +1,22 @@
+{
+  "backgrounds": [
+    {
+      "image": "https://picsum.photos/600/800?random=1"
+    },
+    {
+      "image": "https://picsum.photos/600/800?random=2"
+    },
+    {
+      "image": "https://picsum.photos/600/800?random=3"
+    },
+    {
+      "image": "https://picsum.photos/600/800?random=4"
+    },
+    {
+      "image": "https://picsum.photos/600/800?random=5"
+    },
+    {
+      "image": "https://picsum.photos/600/800?random=6"
+    }
+  ]
+}

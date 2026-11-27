@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "640743148185",
+    "project_id": "brandbaba-c270a",
+    "storage_bucket": "brandbaba-c270a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:640743148185:android:08bee1c80eb8bdc543c608",
+        "android_client_info": {
+          "package_name": "com.example.brand_baba"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyArxIjTOxtqx8CdvODwsYbreTP3Ohzz4kU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

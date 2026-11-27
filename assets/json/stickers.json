@@ -1,0 +1,44 @@
+{
+  "stickers": [
+    {
+      "id": 1,
+      "name": "Smile",
+      "image": "https://cdn-icons-png.flaticon.com/512/742/742751.png"
+    },
+    {
+      "id": 2,
+      "name": "Heart",
+      "image": "https://cdn-icons-png.flaticon.com/512/833/833472.png"
+    },
+    {
+      "id": 3,
+      "name": "Fire",
+      "image": "https://cdn-icons-png.flaticon.com/512/616/616490.png"
+    },
+    {
+      "id": 4,
+      "name": "Star",
+      "image": "https://cdn-icons-png.flaticon.com/512/3468/3468371.png"
+    },
+    {
+      "id": 5,
+      "name": "Thumbs Up",
+      "image": "https://cdn-icons-png.flaticon.com/512/616/616408.png"
+    },
+    {
+      "id": 6,
+      "name": "Love",
+      "image": "https://cdn-icons-png.flaticon.com/512/833/833593.png"
+    },
+    {
+      "id": 7,
+      "name": "Party",
+      "image": "https://cdn-icons-png.flaticon.com/512/742/742920.png"
+    },
+    {
+      "id": 8,
+      "name": "Like",
+      "image": "https://cdn-icons-png.flaticon.com/512/616/616430.png"
+    }
+  ]
+}

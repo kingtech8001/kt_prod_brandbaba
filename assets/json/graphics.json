@@ -1,0 +1,33 @@
+{
+  "graphics": {
+    "offers": [
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/1040/1040230.png"
+      },
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/1170/1170678.png"
+      },
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/1040/1040254.png"
+      },
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/891/891419.png"
+      }
+    ],
+    "gods"
+: [
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/2519/2519073.png"
+      },
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/2519/2519067.png"
+      },
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/2519/2519076.png"
+      },
+      {
+        "image": "https://cdn-icons-png.flaticon.com/512/2519/2519080.png"
+      }
+    ]
+  }
+}
