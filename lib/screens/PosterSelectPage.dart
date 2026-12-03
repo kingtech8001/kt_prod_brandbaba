@@ -33,19 +33,33 @@ class _PosterSelectPageState extends State<PosterSelectPage> {
 
   /// SAFE IMAGE
   String getImage(int index) {
-    return imagePosters[index]["image"];
+    if (imagePosters.isEmpty) return "";
+    return imagePosters[index]["image"] ?? "";
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final bool isTablet = screenWidth >= 600;
+    final int gridCrossAxisCount = screenWidth >= 900 ? 6 : (isTablet ? 4 : 3);
+    final double previewHeight = isTablet ? 320.0 : 250.0;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: ElevatedButton(
+            padding: const EdgeInsets.only(right: 12),
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
               onPressed: () {
+                if (imagePosters.isEmpty) return;
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -54,83 +68,97 @@ class _PosterSelectPageState extends State<PosterSelectPage> {
                   ),
                 );
               },
-              child: const Text("NEXT"),
+              icon: const Icon(Icons.arrow_forward, size: 18),
+              label: const Text("NEXT"),
             ),
           ),
         ],
       ),
-
-      body: Column(
-        children: [
-          /// PREVIEW
-          Container(
-            height: 250,
-            margin: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              image: DecorationImage(
-                image: NetworkImage(getImage(selectedIndex)),
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          /// POSTERS GRID
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.all(10),
-
-              itemCount: imagePosters.length,
-
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-              ),
-
-              itemBuilder: (context, index) {
-                bool isSelected = selectedIndex == index;
-
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      selectedIndex = index;
-                    });
-                  },
-
-                  child: Stack(
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(15),
-
-                          image: DecorationImage(
-                            image: NetworkImage(getImage(index)),
-                            fit: BoxFit.cover,
-                          ),
+      body: imagePosters.isEmpty
+          ? const Center(child: Text("No Image Posters Found"))
+          : Column(
+              children: [
+                /// PREVIEW
+                Center(
+                  child: Container(
+                    height: previewHeight,
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    margin: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
                         ),
+                      ],
+                      image: DecorationImage(
+                        image: NetworkImage(getImage(selectedIndex)),
+                        fit: BoxFit.cover,
                       ),
-
-                      if (isSelected)
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withOpacity(.6),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: const Center(
-                            child: Icon(Icons.check, color: Colors.white),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
-                );
-              },
+                ),
+
+                const SizedBox(height: 10),
+
+                /// POSTERS GRID
+                Expanded(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.all(15),
+                    itemCount: imagePosters.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: gridCrossAxisCount,
+                      crossAxisSpacing: isTablet ? 16 : 10,
+                      mainAxisSpacing: isTablet ? 16 : 10,
+                    ),
+                    itemBuilder: (context, index) {
+                      bool isSelected = selectedIndex == index;
+
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            selectedIndex = index;
+                          });
+                        },
+                        child: Stack(
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(15),
+                                image: DecorationImage(
+                                  image: NetworkImage(getImage(index)),
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            if (isSelected)
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(15),
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: const Center(
+                                  child: Icon(
+                                    Icons.check_circle,
+                                    color: Colors.white,
+                                    size: 32,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

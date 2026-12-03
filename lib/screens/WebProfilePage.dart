@@ -30,7 +30,9 @@ class WebProfilePage extends StatelessWidget {
             /// LOGO
             const CircleAvatar(
               radius: 45,
-              backgroundImage: NetworkImage("https://i.imgur.com/JqKDdxj.png"),
+              backgroundImage: NetworkImage(
+                "https://apiengine.kingtechnology.in/brandbaba/categories/logo.png",
+              ),
             ),
 
             const SizedBox(height: 10),

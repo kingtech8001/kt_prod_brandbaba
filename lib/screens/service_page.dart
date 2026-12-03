@@ -139,7 +139,8 @@ class ServicePage extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => ServiceDetailsPage(
                       title: "Logo Design",
-                      image: "https://i.imgur.com/v9z4k2E.png",
+                      image:
+                          "https://apiengine.kingtechnology.in/brandbaba/categories/logo.png",
                       description:
                           "Make your brand stand out with a professional logo designed to represent your business identity.",
                     ),
@@ -158,7 +159,8 @@ class ServicePage extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => ServiceDetailsPage(
                       title: "Custom Frame",
-                      image: "https://i.imgur.com/JqKDdxj.png",
+                      image:
+                          "https://apiengine.kingtechnology.in/brandbaba/categories/business_card.png",
                       description:
                           "Enhance your brand visibility with personalised festival frames including logo, mobile number and brand colors.",
                     ),
@@ -177,7 +179,8 @@ class ServicePage extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => ServiceDetailsPage(
                       title: "Letterhead Design",
-                      image: "https://i.imgur.com/8Km9tLL.png",
+                      image:
+                          "https://apiengine.kingtechnology.in/brandbaba/categories/flyer.png",
                       description:
                           "Give your brand a professional identity with custom letterhead designs that reflect your business image.",
                     ),

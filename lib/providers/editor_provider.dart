@@ -494,6 +494,7 @@ class EditorProvider extends ChangeNotifier {
   void setBackgroundImage(String path, Uint8List bytes) {
     backgroundImage = path;
     backgroundBytes = bytes;
+    selectedBackground = null;
 
     /// REMOVE VIDEO
     selectedVideoPath = null;

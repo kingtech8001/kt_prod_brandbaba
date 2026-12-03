@@ -182,9 +182,10 @@ class _PosterEditorState extends State<PosterEditor> {
       );
     }
 
-    if (kIsWeb) {
+    final editor = context.read<EditorProvider>();
+    if (editor.backgroundBytes != null) {
       return Image.memory(
-        backgroundBytes!,
+        editor.backgroundBytes!,
         fit: fit,
         errorBuilder: (_, __, ___) => Container(color: Colors.grey),
       );
@@ -469,11 +470,15 @@ class _PosterEditorState extends State<PosterEditor> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        "Font & Text Style",
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
+                      const Expanded(
+                        child: Text(
+                          "Font & Text Style",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -668,23 +673,29 @@ class _PosterEditorState extends State<PosterEditor> {
 
   /// ADD IMAGE
   Future<void> addImage() async {
-    final picker = ImagePicker();
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(source: ImageSource.gallery);
 
-    final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file != null) {
+        Uint8List bytes = await file.readAsBytes();
 
-    if (file != null) {
-      Uint8List bytes = await file.readAsBytes();
-
-      context.read<EditorProvider>().addImage({
-        "path": file.path,
-        "bytes": bytes,
-        "x": 100.0,
-        "y": 100.0,
-        "width": 150.0,
-        "height": 150.0,
-        "flipX": false,
-        "rotation": 0.0,
-      });
+        context.read<EditorProvider>().addImage({
+          "path": file.path,
+          "bytes": bytes,
+          "x": 100.0,
+          "y": 100.0,
+          "width": 150.0,
+          "height": 150.0,
+          "flipX": false,
+          "rotation": 0.0,
+        });
+      }
+    } catch (e) {
+      print("Error picking image: $e");
+      if (mounted) {
+        SnackBarHelper.error(context, "Failed to pick image from gallery");
+      }
     }
   }
 
@@ -852,62 +863,78 @@ class _PosterEditorState extends State<PosterEditor> {
 
   /// Background Image
   Future<void> pickBackgroundImage() async {
-    final picker = ImagePicker();
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(source: ImageSource.gallery);
 
-    final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file != null) {
+        Uint8List bytes = await file.readAsBytes();
 
-    if (file != null) {
-      Uint8List bytes = await file.readAsBytes();
+        context.read<EditorProvider>().setBackgroundImage(file.path, bytes);
 
-      context.read<EditorProvider>().setBackgroundImage(file.path, bytes);
-
-      /// VIDEO CLEAR (UI side)
-      _videoController?.dispose();
-      _videoController = null;
+        /// VIDEO CLEAR (UI side)
+        _videoController?.dispose();
+        _videoController = null;
+      }
+    } catch (e) {
+      print("Error picking background image: $e");
+      if (mounted) {
+        SnackBarHelper.error(context, "Failed to pick background image");
+      }
     }
   }
 
   /// PICK VIDEO
-
   Future<void> pickVideo() async {
-    final picker = ImagePicker();
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickVideo(source: ImageSource.gallery);
 
-    final file = await picker.pickVideo(source: ImageSource.gallery);
+      if (file != null) {
+        final editor = context.read<EditorProvider>();
 
-    if (file != null) {
-      final editor = context.read<EditorProvider>();
+        editor.setVideo(file.path);
 
-      editor.setVideo(file.path);
+        /// VIDEO CONTROLLER (UI SIDE)
+        _videoController?.dispose();
 
-      /// VIDEO CONTROLLER (UI SIDE)
-      _videoController?.dispose();
+        if (kIsWeb) {
+          _videoController = VideoPlayerController.networkUrl(
+            Uri.parse(file.path),
+          );
+        } else {
+          _videoController = VideoPlayerController.file(File(file.path));
+        }
 
-      if (kIsWeb) {
-        _videoController = VideoPlayerController.networkUrl(
-          Uri.parse(file.path),
-        );
-      } else {
-        _videoController = VideoPlayerController.file(File(file.path));
+        await _videoController!.initialize();
+        _videoController!.play();
+
+        setState(() {}); // ONLY for controller
       }
-
-      await _videoController!.initialize();
-
-      _videoController!.play();
-
-      setState(() {}); // ONLY for controller
+    } catch (e) {
+      print("Error picking video: $e");
+      if (mounted) {
+        SnackBarHelper.error(context, "Failed to pick video");
+      }
     }
   }
 
   /// PICK IMAGE
   Future<void> pickCanvasImage() async {
-    final picker = ImagePicker();
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(source: ImageSource.gallery);
 
-    final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file != null) {
+        Uint8List bytes = await file.readAsBytes();
 
-    if (file != null) {
-      Uint8List bytes = await file.readAsBytes();
-
-      context.read<EditorProvider>().setBackgroundImage(file.path, bytes);
+        context.read<EditorProvider>().setBackgroundImage(file.path, bytes);
+      }
+    } catch (e) {
+      print("Error picking canvas image: $e");
+      if (mounted) {
+        SnackBarHelper.error(context, "Failed to pick image");
+      }
     }
   }
 
@@ -916,28 +943,55 @@ class _PosterEditorState extends State<PosterEditor> {
 
     showDialog(
       context: context,
-
       builder: (context) {
         return AlertDialog(
           backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          title: const Text("Choose Background"),
-
+          title: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Text(
+                  "Choose Background",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {
+                  Navigator.pop(context);
+                  pickBackgroundImage();
+                },
+                icon: const Icon(
+                  Icons.photo_library,
+                  size: 18,
+                  color: Colors.orange,
+                ),
+                label: const Text(
+                  "Gallery",
+                  style: TextStyle(color: Colors.orange),
+                ),
+              ),
+            ],
+          ),
           content: SizedBox(
             width: 350,
             height: 300,
-
             child: GridView.builder(
               itemCount: editor.backgrounds.length,
-
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
               ),
-
               itemBuilder: (context, index) {
                 final bg = editor.backgrounds[index];
 
@@ -949,13 +1003,11 @@ class _PosterEditorState extends State<PosterEditor> {
 
                     Navigator.pop(context);
                   },
-
                   child: Image.network(bg["image"], fit: BoxFit.cover),
                 );
               },
             ),
           ),
-
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -1161,7 +1213,9 @@ class _PosterEditorState extends State<PosterEditor> {
                             ),
                           )
                         /// SELECT VIDEO BUTTON
-                        else if (widget.mode == "video")
+                        else if (widget.mode == "video" &&
+                            _videoController == null &&
+                            editor.selectedVideoPath == null)
                           Positioned.fill(
                             child: Center(
                               child: ElevatedButton.icon(
@@ -1176,7 +1230,11 @@ class _PosterEditorState extends State<PosterEditor> {
                             ),
                           )
                         /// SELECT IMAGE BUTTON
-                        else if (widget.mode == "image")
+                        else if (widget.mode == "image" &&
+                            editor.backgroundImage == null &&
+                            editor.backgroundBytes == null &&
+                            editor.selectedBackground == null &&
+                            widget.image == null)
                           Positioned.fill(
                             child: Center(
                               child: ElevatedButton.icon(
@@ -1192,15 +1250,34 @@ class _PosterEditorState extends State<PosterEditor> {
                           ),
 
                         /// IMAGE BACKGROUND
-                        /// BACKGROUND IMAGE (API / SELECTED)
-                        if (editor.selectedBackground != null)
+                        /// 1. USER PICKED GALLERY BACKGROUND
+                        if (editor.backgroundBytes != null)
+                          Positioned.fill(
+                            child: Image.memory(
+                              editor.backgroundBytes!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: Colors.grey),
+                            ),
+                          )
+                        else if (editor.backgroundImage != null)
+                          Positioned.fill(
+                            child: Image.file(
+                              File(editor.backgroundImage!),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: Colors.grey),
+                            ),
+                          )
+                        /// 2. BACKGROUND IMAGE (API / SELECTED)
+                        else if (editor.selectedBackground != null)
                           Positioned.fill(
                             child: Image.network(
                               editor.selectedBackground!,
                               fit: BoxFit.cover,
                             ),
                           )
-                        /// INITIAL IMAGE (fallback)
+                        /// 3. INITIAL IMAGE (fallback)
                         else if (widget.image != null)
                           Positioned.fill(child: loadImage(widget.image!)),
 
@@ -1420,16 +1497,32 @@ class _PosterEditorState extends State<PosterEditor> {
       onDelete: () {
         context.read<EditorProvider>().deleteImage(index);
       },
-      child: kIsWeb
-          ? Image.memory(img["bytes"], fit: BoxFit.cover)
-          : Image.file(
-              File(img["path"]),
+      child: img["bytes"] != null
+          ? Image.memory(
+              img["bytes"],
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => Container(
                 color: Colors.grey.shade200,
                 child: const Icon(Icons.broken_image, color: Colors.grey),
               ),
-            ),
+            )
+          : (img["path"] != null && img["path"].toString().startsWith("http")
+                ? Image.network(
+                    img["path"],
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: Colors.grey.shade200,
+                      child: const Icon(Icons.broken_image, color: Colors.grey),
+                    ),
+                  )
+                : Image.file(
+                    File(img["path"] ?? ""),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: Colors.grey.shade200,
+                      child: const Icon(Icons.broken_image, color: Colors.grey),
+                    ),
+                  )),
     );
   }
 
@@ -1643,30 +1736,37 @@ class _PosterEditorState extends State<PosterEditor> {
 
   /// TOP ICON
   Widget topIcons() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: List.generate(icons.length, (index) {
-        return GestureDetector(
-          onTap: () {
-            context.read<EditorProvider>().toggleFrameIcon(index);
-          },
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.orange),
-              borderRadius: BorderRadius.circular(8),
-              color: showIcons[index]
-                  ? Colors.transparent
-                  : Colors.grey.shade300,
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: List.generate(icons.length, (index) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: GestureDetector(
+              onTap: () {
+                context.read<EditorProvider>().toggleFrameIcon(index);
+              },
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.orange),
+                  borderRadius: BorderRadius.circular(8),
+                  color: showIcons[index]
+                      ? Colors.transparent
+                      : Colors.grey.shade300,
+                ),
+                child: Icon(
+                  icons[index],
+                  size: 20,
+                  color: showIcons[index] ? Colors.orange : Colors.grey,
+                ),
+              ),
             ),
-            child: Icon(
-              icons[index],
-              size: 20,
-              color: showIcons[index] ? Colors.orange : Colors.grey,
-            ),
-          ),
-        );
-      }),
+          );
+        }),
+      ),
     );
   }
 
