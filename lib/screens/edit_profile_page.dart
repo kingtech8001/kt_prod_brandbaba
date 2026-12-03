@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
+import '../utils/snackbar_helper.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -34,7 +35,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   /// SAVE PROFILE
   void saveProfile() async {
     if (nameController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Name required")));
+      SnackBarHelper.error(context, "Name required");
       return;
     }
 
@@ -49,7 +50,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Profile Updated")));
+    SnackBarHelper.success(context, "Profile Updated");
 
     Navigator.pop(context, true);
   }
@@ -75,47 +76,78 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   TextField(
                     controller: oldPass,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: "Old Password", border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                      labelText: "Old Password",
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: newPass,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: "New Password", border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                      labelText: "New Password",
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ],
               ),
 
               actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text("Cancel"),
+                ),
 
                 dialogLoading
-                    ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator())
+                    ? const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: CircularProgressIndicator(),
+                      )
                     : ElevatedButton(
                         onPressed: () async {
                           if (oldPass.text.isEmpty || newPass.text.isEmpty) {
-                            ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text("Fill all fields")));
+                            SnackBarHelper.error(
+                              this.context,
+                              "Fill all fields",
+                            );
                             return;
                           }
 
                           setState(() => dialogLoading = true);
 
-                          SharedPreferences prefs = await SharedPreferences.getInstance();
+                          SharedPreferences prefs =
+                              await SharedPreferences.getInstance();
                           String email = prefs.getString("email") ?? "";
 
-                          var res = await AuthService.changePassword(email, oldPass.text, newPass.text);
+                          var res = await AuthService.changePassword(
+                            email,
+                            oldPass.text,
+                            newPass.text,
+                          );
 
                           print(res); // 🔥 DEBUG
 
                           setState(() => dialogLoading = false);
 
                           /// ✅ FIXED CONDITION
-                          if (res["success"] == true || (res["message"] != null && res["message"].toString().toLowerCase().contains("password"))) {
+                          if (res["success"] == true ||
+                              (res["message"] != null &&
+                                  res["message"]
+                                      .toString()
+                                      .toLowerCase()
+                                      .contains("password"))) {
                             Navigator.pop(context);
 
-                            ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text("Password Updated")));
+                            SnackBarHelper.success(
+                              this.context,
+                              "Password Updated",
+                            );
                           } else {
-                            ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(res["message"] ?? "Something went wrong")));
+                            SnackBarHelper.error(
+                              this.context,
+                              res["message"] ?? "Something went wrong",
+                            );
                           }
                         },
                         child: const Text("Update"),
@@ -133,7 +165,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
     return Scaffold(
       backgroundColor: Colors.grey[100],
 
-      appBar: AppBar(title: const Text("Edit Profile"), centerTitle: true, backgroundColor: Colors.white, foregroundColor: Colors.black, elevation: 0),
+      appBar: AppBar(
+        title: const Text("Edit Profile"),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+      ),
 
       body: Padding(
         padding: const EdgeInsets.all(15),
@@ -148,7 +186,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
               decoration: InputDecoration(
                 labelText: "Name",
                 prefixIcon: const Icon(Icons.person),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
 
@@ -161,7 +201,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
               decoration: InputDecoration(
                 labelText: "Email",
                 prefixIcon: const Icon(Icons.email),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
 
@@ -172,12 +214,21 @@ class _EditProfilePageState extends State<EditProfilePage> {
               onTap: showChangePasswordDialog,
               child: Container(
                 padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: const Row(
                   children: [
                     Icon(Icons.lock, color: Colors.black),
                     SizedBox(width: 10),
-                    Text("Change Password", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    Text(
+                      "Change Password",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
                     Spacer(),
                     Icon(Icons.arrow_forward_ios, size: 16),
                   ],
@@ -194,7 +245,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: saveProfile,
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.orange,
+                      ),
                       child: const Text("Save Changes"),
                     ),
                   ),

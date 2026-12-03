@@ -1,0 +1,39 @@
+name: Trigger Codemagic builds
+on:
+  push:
+    branches:
+      - development
+      - production
+
+jobs:
+  trigger-codemagic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start Codemagic builds
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+          CODEMAGIC_APP_ID: ${{ secrets.CODEMAGIC_APP_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$CODEMAGIC_API_TOKEN" ] || [ -z "$CODEMAGIC_APP_ID" ]; then
+            echo "Set CODEMAGIC_API_TOKEN and CODEMAGIC_APP_ID as GitHub Actions secrets."
+            exit 1
+          fi
+          # iOS only for now. When Android is enabled in codemagic.yaml, use:
+          #   development) WORKFLOWS="ios-development android-development" ;;
+          #   production)  WORKFLOWS="ios-production android-production" ;;
+          case "$GITHUB_REF_NAME" in
+            development) WORKFLOWS="ios-development" ;;
+            production)  WORKFLOWS="ios-production" ;;
+            *) echo "Unsupported branch: $GITHUB_REF_NAME"; exit 1 ;;
+          esac
+          for WORKFLOW_ID in $WORKFLOWS; do
+            echo "Triggering Codemagic workflow: $WORKFLOW_ID"
+            curl --fail --silent --show-error \
+              -H "Content-Type: application/json" \
+              -H "x-auth-token: $CODEMAGIC_API_TOKEN" \
+              --data "{\"appId\":\"$CODEMAGIC_APP_ID\",\"workflowId\":\"$WORKFLOW_ID\",\"branch\":\"$GITHUB_REF_NAME\"}" \
+              -X POST https://api.codemagic.io/builds
+            echo ""
+          done

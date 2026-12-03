@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
 import '../screens/BottomNavigation.dart';
+import '../utils/snackbar_helper.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key});
@@ -20,8 +21,12 @@ class _AuthPageState extends State<AuthPage> {
 
   bool hidePassword = true;
 
-  void showMessage(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+  void showMessage(String msg, {bool isError = false}) {
+    if (isError) {
+      SnackBarHelper.error(context, msg);
+    } else {
+      SnackBarHelper.success(context, msg);
+    }
   }
 
   /// LOGIN
@@ -29,7 +34,7 @@ class _AuthPageState extends State<AuthPage> {
     var res = await AuthService.login(email.text, password.text);
 
     if (res["token"] != null) {
-      showMessage("Login Success");
+      showMessage("Login Success", isError: false);
 
       final prefs = await SharedPreferences.getInstance();
 
@@ -37,38 +42,47 @@ class _AuthPageState extends State<AuthPage> {
       await prefs.setString("token", res["token"]);
 
       await prefs.setString("email", email.text);
-      await prefs.setString("name", res["user"]?["name"] ?? email.text.split("@")[0]);
+      await prefs.setString(
+        "name",
+        res["user"]?["name"] ?? email.text.split("@")[0],
+      );
 
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const Bottomnavbar()));
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const Bottomnavbar()),
+      );
     } else {
-      showMessage(res["message"] ?? "Login Failed");
+      showMessage(res["message"] ?? "Login Failed", isError: true);
     }
   }
 
   /// REGISTER
   void register() async {
     if (name.text.isEmpty) {
-      showMessage("Enter Name");
+      showMessage("Enter Name", isError: true);
       return;
     }
 
     if (password.text != confirmPassword.text) {
-      showMessage("Passwords do not match");
+      showMessage("Passwords do not match", isError: true);
       return;
     }
 
     var res = await AuthService.register(name.text, email.text, password.text);
 
     if (res["success"] == true) {
-      showMessage("Register Success 🎉");
+      showMessage("Register Success 🎉", isError: false);
       setState(() => isLogin = true);
     } else {
-      showMessage(res["message"] ?? "Register Failed");
+      showMessage(res["message"] ?? "Register Failed", isError: true);
     }
   }
 
   void openForgotDialog() {
-    showDialog(context: context, builder: (context) => const ForgotPasswordDialog());
+    showDialog(
+      context: context,
+      builder: (context) => const ForgotPasswordDialog(),
+    );
   }
 
   @override
@@ -84,13 +98,22 @@ class _AuthPageState extends State<AuthPage> {
               height: 220,
               width: double.infinity,
               decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [Colors.orange, Colors.deepOrange]),
-                borderRadius: BorderRadius.only(bottomLeft: Radius.circular(30), bottomRight: Radius.circular(30)),
+                gradient: LinearGradient(
+                  colors: [Colors.orange, Colors.deepOrange],
+                ),
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(30),
+                  bottomRight: Radius.circular(30),
+                ),
               ),
               child: const Center(
                 child: Text(
                   "BrandBaba",
-                  style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -98,7 +121,13 @@ class _AuthPageState extends State<AuthPage> {
             const SizedBox(height: 20),
 
             /// TOGGLE
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [toggleButton("Login", true), toggleButton("Register", false)]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                toggleButton("Login", true),
+                toggleButton("Register", false),
+              ],
+            ),
 
             const SizedBox(height: 20),
 
@@ -109,11 +138,19 @@ class _AuthPageState extends State<AuthPage> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                boxShadow: [BoxShadow(blurRadius: 10, color: Colors.grey.shade300)],
+                boxShadow: [
+                  BoxShadow(blurRadius: 10, color: Colors.grey.shade300),
+                ],
               ),
               child: Column(
                 children: [
-                  Text(isLogin ? "Login" : "Register", style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  Text(
+                    isLogin ? "Login" : "Register",
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
 
                   const SizedBox(height: 20),
 
@@ -124,7 +161,20 @@ class _AuthPageState extends State<AuthPage> {
                       decoration: InputDecoration(
                         labelText: "Name",
                         prefixIcon: const Icon(Icons.person),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade400),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: Colors.orange,
+                            width: 2,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 15),
@@ -136,7 +186,20 @@ class _AuthPageState extends State<AuthPage> {
                     decoration: InputDecoration(
                       labelText: "Email",
                       prefixIcon: const Icon(Icons.email),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade400),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(
+                          color: Colors.orange,
+                          width: 2,
+                        ),
+                      ),
                     ),
                   ),
 
@@ -150,12 +213,29 @@ class _AuthPageState extends State<AuthPage> {
                       labelText: "Password",
                       prefixIcon: const Icon(Icons.lock),
                       suffixIcon: IconButton(
-                        icon: Icon(hidePassword ? Icons.visibility_off : Icons.visibility),
+                        icon: Icon(
+                          hidePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
                         onPressed: () {
                           setState(() => hidePassword = !hidePassword);
                         },
                       ),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade400),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(
+                          color: Colors.orange,
+                          width: 2,
+                        ),
+                      ),
                     ),
                   ),
 
@@ -168,7 +248,20 @@ class _AuthPageState extends State<AuthPage> {
                       decoration: InputDecoration(
                         labelText: "Confirm Password",
                         prefixIcon: const Icon(Icons.lock_outline),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade400),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: Colors.orange,
+                            width: 2,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -180,7 +273,10 @@ class _AuthPageState extends State<AuthPage> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: openForgotDialog,
-                        child: const Text("Forgot Password?", style: TextStyle(color: Colors.orange)),
+                        child: const Text(
+                          "Forgot Password?",
+                          style: TextStyle(color: Colors.orange),
+                        ),
                       ),
                     ),
 
@@ -194,7 +290,9 @@ class _AuthPageState extends State<AuthPage> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.orange,
                         padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       child: Text(isLogin ? "Login" : "Register"),
                     ),
@@ -223,7 +321,10 @@ class _AuthPageState extends State<AuthPage> {
         ),
         child: Text(
           text,
-          style: TextStyle(color: active ? Colors.white : Colors.black, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: active ? Colors.white : Colors.black,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -245,8 +346,12 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
   bool otpSent = false;
   bool loading = false;
 
-  void showMessage(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+  void showMessage(String msg, {bool isError = false}) {
+    if (isError) {
+      SnackBarHelper.error(context, msg);
+    } else {
+      SnackBarHelper.success(context, msg);
+    }
   }
 
   @override
@@ -259,7 +364,10 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text("Reset Password", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const Text(
+                "Reset Password",
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
 
               const SizedBox(height: 20),
 
@@ -269,7 +377,9 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                 decoration: InputDecoration(
                   labelText: "Email",
                   prefixIcon: const Icon(Icons.email),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
 
@@ -282,7 +392,9 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                   decoration: InputDecoration(
                     labelText: "OTP",
                     prefixIcon: const Icon(Icons.verified),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
 
@@ -294,7 +406,9 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                   decoration: InputDecoration(
                     labelText: "New Password",
                     prefixIcon: const Icon(Icons.lock),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ],
@@ -311,52 +425,80 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                           /// STEP 1: SEND OTP
                           if (!otpSent) {
                             if (emailController.text.isEmpty) {
-                              showMessage("Enter Email");
+                              showMessage("Enter Email", isError: true);
                               return;
                             }
 
                             setState(() => loading = true);
 
-                            var res = await AuthService.forgotPassword(emailController.text);
+                            var res = await AuthService.forgotPassword(
+                              emailController.text,
+                            );
 
                             setState(() => loading = false);
 
                             print(res); // 🔥 DEBUG
 
                             /// ✅ FLEXIBLE CONDITION (IMPORTANT FIX)
-                            if (res["success"] == true || (res["message"] != null && res["message"].toString().toLowerCase().contains("otp"))) {
+                            if (res["success"] == true ||
+                                (res["message"] != null &&
+                                    res["message"]
+                                        .toString()
+                                        .toLowerCase()
+                                        .contains("otp"))) {
                               setState(() => otpSent = true);
-                              showMessage("OTP Sent ✅");
+                              showMessage("OTP Sent ✅", isError: false);
                             } else {
-                              showMessage(res["message"] ?? "Failed to send OTP");
+                              showMessage(
+                                res["message"] ?? "Failed to send OTP",
+                                isError: true,
+                              );
                             }
                           }
                           /// STEP 2: VERIFY OTP + RESET PASSWORD
                           else {
-                            if (otpController.text.isEmpty || newPassController.text.isEmpty) {
-                              showMessage("Fill all fields");
+                            if (otpController.text.isEmpty ||
+                                newPassController.text.isEmpty) {
+                              showMessage("Fill all fields", isError: true);
                               return;
                             }
 
                             setState(() => loading = true);
 
-                            var res = await AuthService.verifyOtpReset(emailController.text, otpController.text, newPassController.text);
+                            var res = await AuthService.verifyOtpReset(
+                              emailController.text,
+                              otpController.text,
+                              newPassController.text,
+                            );
 
                             setState(() => loading = false);
 
                             print(res); // 🔥 DEBUG
 
-                            if (res["success"] == true || (res["message"] != null && res["message"].toString().toLowerCase().contains("password"))) {
+                            if (res["success"] == true ||
+                                (res["message"] != null &&
+                                    res["message"]
+                                        .toString()
+                                        .toLowerCase()
+                                        .contains("password"))) {
                               Navigator.pop(context);
-                              showMessage("Password Changed 🔥");
+                              showMessage(
+                                "Password Changed 🔥",
+                                isError: false,
+                              );
                             } else {
-                              showMessage(res["message"] ?? "Failed to reset password");
+                              showMessage(
+                                res["message"] ?? "Failed to reset password",
+                                isError: true,
+                              );
                             }
                           }
                         },
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 15),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: Text(!otpSent ? "Send OTP" : "Change Password"),
                       ),

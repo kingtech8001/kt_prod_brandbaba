@@ -1,11 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:brand_baba/screens/frames/Frame13.dart';
 import 'package:brand_baba/screens/frames/Frame14.dart';
 import 'package:brand_baba/screens/frames/Frame15.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_box_transform/flutter_box_transform.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -17,6 +16,9 @@ import 'package:screenshot/screenshot.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 import '../providers/editor_provider.dart';
+import '../utils/snackbar_helper.dart';
+import '../widgets/editable_image_overlay.dart';
+import '../widgets/social_settings_sheet.dart';
 import 'frames/Frame10.dart';
 import 'frames/Frame11.dart';
 import 'frames/Frame12.dart';
@@ -69,17 +71,6 @@ class _PosterEditorState extends State<PosterEditor> {
 
   String socialStyle = "normal";
 
-  /// load Social Icons
-  Future<void> loadSocialIcons() async {
-    final String response = await rootBundle.loadString(
-      'assets/json/social_icons.json',
-    );
-
-    final data = json.decode(response);
-
-    context.read<EditorProvider>().setSocialIcons(data["social"]);
-  }
-
   @override
   void initState() {
     super.initState();
@@ -103,12 +94,14 @@ class _PosterEditorState extends State<PosterEditor> {
     ];
 
     Future.microtask(() {
-      context.read<EditorProvider>().loadStickers();
-      context.read<EditorProvider>().loadEffects();
-      context.read<EditorProvider>().loadBackgrounds();
-      context.read<EditorProvider>().loadGraphics();
+      final editor = context.read<EditorProvider>();
+      editor.resetEditor();
+      editor.loadStickers();
+      editor.loadEffects();
+      editor.loadBackgrounds();
+      editor.loadGraphics();
+      editor.loadSocialIcons();
     });
-    loadSocialIcons();
 
     if (widget.video != null && widget.video!.isNotEmpty) {
       _initVideo();
@@ -125,26 +118,43 @@ class _PosterEditorState extends State<PosterEditor> {
     try {
       if (widget.video == null) return;
 
-      print("Playing video from network: ${widget.video}");
+      print("Loading video: ${widget.video}");
 
-      /// play instantly from network
-      _videoController = VideoPlayerController.networkUrl(
-        Uri.parse(widget.video!),
-      );
+      // Download/cache file via DefaultCacheManager first to avoid iOS AVPlayer network permission OSStatus -12660
+      final file = await DefaultCacheManager().getSingleFile(widget.video!);
+      selectedVideoPath = file.path;
 
+      _videoController = VideoPlayerController.file(File(file.path));
       await _videoController!.initialize();
-
       _videoController!.setLooping(true);
       _videoController!.play();
 
       if (mounted) {
         setState(() {});
       }
-
-      /// download in background for SAVE
-      _cacheVideo();
     } catch (e) {
-      print("VIDEO INIT ERROR: $e");
+      print("VIDEO CACHE PLAY ERROR: $e");
+
+      // Fallback to direct network playback
+      try {
+        if (widget.video == null) return;
+        _videoController = VideoPlayerController.networkUrl(
+          Uri.parse(widget.video!),
+          httpHeaders: const {
+            'User-Agent':
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1',
+          },
+        );
+        await _videoController!.initialize();
+        _videoController!.setLooping(true);
+        _videoController!.play();
+
+        if (mounted) {
+          setState(() {});
+        }
+      } catch (fallbackError) {
+        print("VIDEO INIT FALLBACK ERROR: $fallbackError");
+      }
     }
   }
 
@@ -187,48 +197,63 @@ class _PosterEditorState extends State<PosterEditor> {
     );
   }
 
+  static const List<String> _posterFonts = [
+    "Roboto",
+    "Poppins",
+    "Montserrat",
+    "Lato",
+    "Oswald",
+    "Bebas Neue",
+    "Anton",
+    "Playfair Display",
+    "Merriweather",
+    "Lora",
+    "Raleway",
+    "Nunito",
+    "Pacifico",
+    "Dancing Script",
+    "Lobster",
+    "Caveat",
+    "Permanent Marker",
+    "Cinzel",
+  ];
+
   /// FONT STYLE
-  TextStyle getFontStyle(String font, double size, Color color) {
-    switch (font) {
-      case "Poppins":
-        return GoogleFonts.poppins(
-          fontSize: size,
-          color: color,
-          fontWeight: FontWeight.bold,
-          height: 1, // important
-        );
+  TextStyle getFontStyle(
+    String font,
+    double size,
+    Color color, {
+    bool bold = true,
+    bool italic = false,
+    bool underline = false,
+  }) {
+    final weight = bold ? FontWeight.bold : FontWeight.normal;
+    final style = italic ? FontStyle.italic : FontStyle.normal;
+    final decoration = underline
+        ? TextDecoration.underline
+        : TextDecoration.none;
 
-      case "Montserrat":
-        return GoogleFonts.montserrat(
-          fontSize: size,
-          color: color,
-          fontWeight: FontWeight.bold,
-          height: 1,
-        );
-
-      case "Lato":
-        return GoogleFonts.lato(
-          fontSize: size,
-          color: color,
-          fontWeight: FontWeight.bold,
-          height: 1,
-        );
-
-      case "Oswald":
-        return GoogleFonts.oswald(
-          fontSize: size,
-          color: color,
-          fontWeight: FontWeight.bold,
-          height: 1,
-        );
-
-      default:
-        return GoogleFonts.roboto(
-          fontSize: size,
-          color: color,
-          fontWeight: FontWeight.bold,
-          height: 1,
-        );
+    try {
+      return GoogleFonts.getFont(
+        font,
+        fontSize: size,
+        color: color,
+        fontWeight: weight,
+        fontStyle: style,
+        decoration: decoration,
+        decorationColor: color,
+        height: 1.05,
+      );
+    } catch (_) {
+      return GoogleFonts.roboto(
+        fontSize: size,
+        color: color,
+        fontWeight: weight,
+        fontStyle: style,
+        decoration: decoration,
+        decorationColor: color,
+        height: 1.05,
+      );
     }
   }
 
@@ -240,23 +265,47 @@ class _PosterEditorState extends State<PosterEditor> {
       context: context,
       builder: (context) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text("Enter Text"),
 
-          content: TextField(controller: controller),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            cursorColor: Colors.orange,
+            decoration: InputDecoration(
+              hintText: "Type your poster text...",
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Colors.orange, width: 2),
+              ),
+            ),
+          ),
 
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(foregroundColor: Colors.grey),
               child: const Text("Cancel"),
             ),
 
             TextButton(
               onPressed: () {
-                context.read<EditorProvider>().addText(controller.text);
-
+                if (controller.text.trim().isNotEmpty) {
+                  context.read<EditorProvider>().addText(controller.text);
+                }
                 Navigator.pop(context);
               },
-              child: const Text("Add"),
+              style: TextButton.styleFrom(foregroundColor: Colors.orange),
+              child: const Text(
+                "Add",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );
@@ -266,7 +315,8 @@ class _PosterEditorState extends State<PosterEditor> {
 
   /// Edit Text
   void editText(int index) async {
-    final editor = context.watch<EditorProvider>();
+    final editor = context.read<EditorProvider>();
+    if (index < 0 || index >= editor.texts.length) return;
     TextEditingController controller = TextEditingController(
       text: editor.texts[index]["text"],
     );
@@ -275,23 +325,46 @@ class _PosterEditorState extends State<PosterEditor> {
       context: context,
       builder: (context) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text("Edit Text"),
 
-          content: TextField(controller: controller, autofocus: true),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            cursorColor: Colors.orange,
+            decoration: InputDecoration(
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Colors.orange, width: 2),
+              ),
+            ),
+          ),
 
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(foregroundColor: Colors.grey),
               child: const Text("Cancel"),
             ),
 
             TextButton(
               onPressed: () {
-                editor.updateText(index, controller.text);
-
+                if (controller.text.trim().isNotEmpty) {
+                  editor.updateText(index, controller.text);
+                }
                 Navigator.pop(context);
               },
-              child: const Text("Update"),
+              style: TextButton.styleFrom(foregroundColor: Colors.orange),
+              child: const Text(
+                "Update",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );
@@ -303,7 +376,10 @@ class _PosterEditorState extends State<PosterEditor> {
   void changeColor() {
     final editor = context.read<EditorProvider>();
 
-    if (editor.selectedTextIndex == null) return;
+    if (editor.selectedTextIndex == null) {
+      SnackBarHelper.error(context, "Select a text item first");
+      return;
+    }
 
     Color pickerColor = editor.texts[editor.selectedTextIndex!]["color"];
 
@@ -312,6 +388,10 @@ class _PosterEditorState extends State<PosterEditor> {
 
       builder: (context) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text("Select Color"),
 
           content: BlockPicker(
@@ -325,7 +405,11 @@ class _PosterEditorState extends State<PosterEditor> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text("Done"),
+              style: TextButton.styleFrom(foregroundColor: Colors.orange),
+              child: const Text(
+                "Done",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );
@@ -337,74 +421,248 @@ class _PosterEditorState extends State<PosterEditor> {
   void changeFontSize() {
     final editor = context.read<EditorProvider>();
 
-    if (editor.selectedTextIndex == null) return;
+    if (editor.selectedTextIndex == null) {
+      SnackBarHelper.error(context, "Select a text item first");
+      return;
+    }
 
-    String fontFamily = editor.texts[editor.selectedTextIndex!]["font"];
-
-    String previewText = editor.texts[editor.selectedTextIndex!]["text"];
-
-    List<String> fonts = ["Roboto", "Poppins", "Montserrat", "Lato", "Oswald"];
-
-    showDialog(
+    showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        final watched = sheetContext.watch<EditorProvider>();
+        final idx = watched.selectedTextIndex;
+        if (idx == null || idx < 0 || idx >= watched.texts.length) {
+          return const SizedBox.shrink();
+        }
 
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return AlertDialog(
-              title: const Text("Select Font Style"),
+        final textData = watched.texts[idx];
+        final String currentFont = textData["font"] ?? "Roboto";
+        final String previewText = (textData["text"] ?? "Sample").toString();
+        final double currentSize = ((textData["size"] ?? 28.0) as num)
+            .toDouble()
+            .clamp(12.0, 100.0);
+        final bool isBold = textData["bold"] ?? true;
+        final bool isItalic = textData["italic"] ?? false;
+        final bool isUnderline = textData["underline"] ?? false;
 
-              content: DropdownButton<String>(
-                value: fontFamily,
-                isExpanded: true,
-
-                items: fonts.map((font) {
-                  return DropdownMenuItem(
-                    value: font,
-
-                    child: Row(
-                      children: [
-                        Text(
-                          "$font : ",
-                          style: const TextStyle(
-                            fontSize: 14,
+        return SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.62,
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "Font & Text Style",
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        child: const Text(
+                          "Done",
+                          style: TextStyle(
+                            color: Colors.orange,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-
-                        const SizedBox(width: 8),
-
-                        Expanded(
-                          child: Text(
-                            previewText,
-                            overflow: TextOverflow.ellipsis,
-                            style: getFontStyle(font, 18, Colors.black),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      _fontFormatToggle(
+                        label: "B",
+                        fontWeight: FontWeight.bold,
+                        selected: isBold,
+                        onTap: watched.toggleTextBold,
+                      ),
+                      const SizedBox(width: 8),
+                      _fontFormatToggle(
+                        label: "I",
+                        fontStyle: FontStyle.italic,
+                        selected: isItalic,
+                        onTap: watched.toggleTextItalic,
+                      ),
+                      const SizedBox(width: 8),
+                      _fontFormatToggle(
+                        label: "U",
+                        decoration: TextDecoration.underline,
+                        selected: isUnderline,
+                        onTap: watched.toggleTextUnderline,
+                      ),
+                      const SizedBox(width: 14),
+                      const Icon(
+                        Icons.format_size,
+                        size: 18,
+                        color: Colors.grey,
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: currentSize,
+                          min: 12,
+                          max: 100,
+                          activeColor: Colors.orange,
+                          onChanged: watched.changeTextSize,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 34,
+                        child: Text(
+                          "${currentSize.round()}",
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-
-                onChanged: (value) {
-                  setStateDialog(() {
-                    fontFamily = value!;
-                  });
-
-                  editor.changeTextFont(value!);
-                },
-              ),
-
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Done"),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 12),
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    itemCount: _posterFonts.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, fontIndex) {
+                      final font = _posterFonts[fontIndex];
+                      final isSelected = currentFont == font;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => watched.changeTextFont(font),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Colors.orange.withValues(alpha: 0.1)
+                                : Colors.grey.shade50,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Colors.orange
+                                  : Colors.grey.shade200,
+                              width: isSelected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 118,
+                                child: Text(
+                                  font,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? Colors.orange.shade800
+                                        : Colors.grey.shade700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  previewText.isEmpty
+                                      ? "Sample Text"
+                                      : previewText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: getFontStyle(
+                                    font,
+                                    18,
+                                    Colors.black87,
+                                    bold: isBold,
+                                    italic: isItalic,
+                                    underline: isUnderline,
+                                  ),
+                                ),
+                              ),
+                              if (isSelected)
+                                const Icon(
+                                  Icons.check_circle,
+                                  color: Colors.orange,
+                                  size: 20,
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
-            );
-          },
+            ),
+          ),
         );
       },
+    );
+  }
+
+  Widget _fontFormatToggle({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    FontWeight fontWeight = FontWeight.w600,
+    FontStyle fontStyle = FontStyle.normal,
+    TextDecoration decoration = TextDecoration.none,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? Colors.orange : Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? Colors.orange : Colors.grey.shade300,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+            decoration: decoration,
+            decorationColor: selected ? Colors.white : Colors.black87,
+            color: selected ? Colors.white : Colors.black87,
+          ),
+        ),
+      ),
     );
   }
 
@@ -425,6 +683,7 @@ class _PosterEditorState extends State<PosterEditor> {
         "width": 150.0,
         "height": 150.0,
         "flipX": false,
+        "rotation": 0.0,
       });
     }
   }
@@ -438,6 +697,10 @@ class _PosterEditorState extends State<PosterEditor> {
 
       builder: (context) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text("Choose Sticker"),
 
           content: SizedBox(
@@ -485,11 +748,7 @@ class _PosterEditorState extends State<PosterEditor> {
     if (_videoController != null) {
       /// wait if video not downloaded yet
       if (selectedVideoPath == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Video still downloading... please wait"),
-          ),
-        );
+        SnackBarHelper.error(context, "Video still downloading... please wait");
         return;
       }
 
@@ -504,26 +763,28 @@ class _PosterEditorState extends State<PosterEditor> {
         );
 
         if (result.isSuccess) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Video saved to gallery")),
-          );
+          SnackBarHelper.success(context, "Video saved to gallery");
         } else {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text("Video save failed")));
+          SnackBarHelper.error(context, "Video save failed");
         }
       } catch (e) {
         print("VIDEO SAVE ERROR: $e");
 
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text("Error saving video")));
+        SnackBarHelper.error(context, "Error saving video");
       }
 
       return;
     }
 
     /// IMAGE / POSTER SAVE
+    final editor = context.read<EditorProvider>();
+    if (editor.selectedImageIndex != null ||
+        editor.selectedTextIndex != null ||
+        editor.selectedStickerIndex != null) {
+      editor.clearSelection();
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
     Uint8List? image = await screenshotController.capture();
 
     if (image == null) return;
@@ -536,32 +797,57 @@ class _PosterEditorState extends State<PosterEditor> {
     );
 
     if (result.isSuccess) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Poster saved")));
+      SnackBarHelper.success(context, "Poster saved");
     }
   }
 
   Future<bool> requestPermission() async {
     if (kIsWeb) return true;
 
-    if (Platform.isAndroid) {
-      /// Android 13+
-      if (await Permission.videos.request().isGranted) {
+    if (Platform.isIOS) {
+      var status = await Permission.photos.request();
+      if (status.isGranted || status.isLimited) {
         return true;
       }
-
-      /// fallback
-      if (await Permission.photos.request().isGranted) {
+      var currentStatus = await Permission.photos.status;
+      if (currentStatus.isGranted || currentStatus.isLimited) {
         return true;
       }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Media permission required")),
-      );
+      if (mounted) {
+        SnackBarHelper.error(
+          context,
+          "Media permission required to save posters",
+        );
+      }
+      return false;
     }
 
-    return false;
+    if (Platform.isAndroid) {
+      var statusPhotos = await Permission.photos.request();
+      if (statusPhotos.isGranted || statusPhotos.isLimited) {
+        return true;
+      }
+
+      var statusVideos = await Permission.videos.request();
+      if (statusVideos.isGranted || statusVideos.isLimited) {
+        return true;
+      }
+
+      var statusStorage = await Permission.storage.request();
+      if (statusStorage.isGranted) {
+        return true;
+      }
+
+      if (mounted) {
+        SnackBarHelper.error(
+          context,
+          "Media permission required to save posters",
+        );
+      }
+      return false;
+    }
+
+    return true;
   }
 
   /// Background Image
@@ -633,6 +919,10 @@ class _PosterEditorState extends State<PosterEditor> {
 
       builder: (context) {
         return AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: const Text("Choose Background"),
 
           content: SizedBox(
@@ -669,7 +959,11 @@ class _PosterEditorState extends State<PosterEditor> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text("Close"),
+              style: TextButton.styleFrom(foregroundColor: Colors.orange),
+              child: const Text(
+                "Close",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         );
@@ -677,59 +971,145 @@ class _PosterEditorState extends State<PosterEditor> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final editor = context.watch<EditorProvider>();
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.black12,
-        title: const Text("Poster Editor"),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: ElevatedButton.icon(
+  bool _hasChanges(EditorProvider editor) {
+    return editor.selectedFrame != -1 ||
+        editor.texts.isNotEmpty ||
+        editor.images.isNotEmpty ||
+        editor.canvasStickers.isNotEmpty ||
+        editor.backgroundImage != null ||
+        editor.selectedBackground != null ||
+        editor.effectTexture != null ||
+        editor.brightness != 0.0;
+  }
+
+  Future<bool> _showBackConfirmationDialog(BuildContext context) async {
+    final editor = context.read<EditorProvider>();
+    if (!_hasChanges(editor)) {
+      editor.resetEditor();
+      return true;
+    }
+
+    final String? action = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text("Unsaved Changes"),
+          content: const Text(
+            "You have unsaved changes on this poster. What would you like to do?",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, "cancel"),
+              child: const Text("Cancel", style: TextStyle(color: Colors.grey)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, "discard"),
+              child: const Text("Discard", style: TextStyle(color: Colors.red)),
+            ),
+            ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.orange,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              onPressed: () async {
-                bool ok = await requestPermission();
-                if (ok) {
-                  savePoster();
-                }
-              },
-              icon: const Icon(Icons.download),
-              label: const Text("Save"),
+              onPressed: () => Navigator.pop(dialogContext, "save"),
+              child: const Text("Save", style: TextStyle(color: Colors.white)),
             ),
+          ],
+        );
+      },
+    );
+
+    if (action == "discard") {
+      editor.resetEditor();
+      return true;
+    } else if (action == "save") {
+      bool ok = await requestPermission();
+      if (ok) {
+        await savePoster();
+        editor.resetEditor();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editor = context.watch<EditorProvider>();
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldPop = await _showBackConfirmationDialog(context);
+        if (shouldPop && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.black12,
+          title: const Text("Poster Editor"),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () async {
+              final shouldPop = await _showBackConfirmationDialog(context);
+              if (shouldPop && context.mounted) {
+                Navigator.of(context).pop();
+              }
+            },
           ),
-        ],
-      ),
-      backgroundColor: Colors.white,
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              canvas(),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.orange,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                onPressed: () async {
+                  bool ok = await requestPermission();
+                  if (ok) {
+                    savePoster();
+                  }
+                },
+                icon: const Icon(Icons.download),
+                label: const Text("Save"),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.white,
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                canvas(),
 
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
 
-              if (editor.activeTool == "Frames") topIcons(),
+                if (editor.activeTool == "Frames") topIcons(),
 
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
 
-              if (editor.activeTool == "Frames") frameSelector(),
+                if (editor.activeTool == "Frames") frameSelector(),
 
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
 
-              toolbar(),
-            ],
-          ),
+                toolbar(),
+              ],
+            ),
 
-          /// EFFECT PANEL OVERLAY
-          if (editor.showEffectsPanel) effectPanel(),
-        ],
+            /// EFFECT PANEL OVERLAY
+            if (editor.showEffectsPanel) effectPanel(),
+          ],
+        ),
       ),
     );
   }
@@ -738,402 +1118,406 @@ class _PosterEditorState extends State<PosterEditor> {
   Widget canvas() {
     final editor = context.watch<EditorProvider>();
     return Expanded(
-      child: Screenshot(
-        controller: screenshotController,
-        child: GestureDetector(
-          onTap: () {
-            context.read<EditorProvider>().clearSelection();
-          },
-          child: Container(
-            color: Colors.white,
-            child: Stack(
-              children: [
-                /// VIDEO BACKGROUND
-                if (_videoController != null &&
-                    _videoController!.value.isInitialized)
-                  Positioned.fill(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: SizedBox(
-                        width: _videoController!.value.size.width,
-                        height: _videoController!.value.size.height,
-                        child: VideoPlayer(_videoController!),
-                      ),
-                    ),
-                  )
-                /// SELECT VIDEO BUTTON
-                else if (widget.mode == "video")
-                  Positioned.fill(
-                    child: Center(
-                      child: ElevatedButton.icon(
-                        onPressed: pickVideo,
-                        icon: const Icon(Icons.video_library),
-                        label: const Text("Select Video"),
-                      ),
-                    ),
-                  )
-                /// SELECT IMAGE BUTTON
-                else if (widget.mode == "image")
-                  Positioned.fill(
-                    child: Center(
-                      child: ElevatedButton.icon(
-                        onPressed: pickBackgroundImage,
-                        icon: const Icon(Icons.image),
-                        label: const Text("Select Image"),
-                      ),
-                    ),
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
+          final selectedImageIdx = editor.selectedImageIndex;
+          final selectedTextIdx = editor.selectedTextIndex;
+          final hasSelectedImage =
+              selectedImageIdx != null &&
+              selectedImageIdx >= 0 &&
+              selectedImageIdx < editor.images.length &&
+              !editor.showEffectsPanel;
+          final hasSelectedText =
+              !hasSelectedImage &&
+              selectedTextIdx != null &&
+              selectedTextIdx >= 0 &&
+              selectedTextIdx < editor.texts.length &&
+              !editor.showEffectsPanel;
 
-                /// IMAGE BACKGROUND
-                /// BACKGROUND IMAGE (API / SELECTED)
-                if (editor.selectedBackground != null)
-                  Positioned.fill(
-                    child: Image.network(
-                      editor.selectedBackground!,
-                      fit: BoxFit.cover,
-                    ),
-                  )
-                /// INITIAL IMAGE (fallback)
-                else if (widget.image != null)
-                  Positioned.fill(child: loadImage(widget.image!)),
-
-                /// BRIGHTNESS EFFECT
-                if (editor.brightness > 0)
-                  Positioned.fill(
-                    child: Container(
-                      color: Colors.white.withOpacity(editor.brightness),
-                    ),
-                  ),
-
-                /// TEXTURE EFFECT
-                if (editor.effectTexture != null)
-                  Positioned.fill(
-                    child: Opacity(
-                      opacity: editor.effectOpacity,
-                      child: Image.network(
-                        editor.effectTexture!,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-
-                /// USER IMAGES
-                ...List.generate(editor.images.length, (i) => imageWidget(i)),
-
-                /// TEXTS
-                ...List.generate(editor.texts.length, (i) => textWidget(i)),
-
-                /// STICKERS
-                ...List.generate(
-                  editor.canvasStickers.length,
-                  (i) => stickerWidget(i),
-                ),
-
-                /// FRAME
-                if (editor.selectedFrame >= 0 &&
-                    editor.selectedFrame < frameWidgets.length)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: frameWidgets[editor.selectedFrame](),
-                    ),
-                  ),
-
-                /// SOCIAL ICONS (move after frame)
-                if (editor.showSocialIcons && editor.selectedSocial.isNotEmpty)
-                  Positioned(
-                    top: editor.socialPosition.contains("top") ? 20 : null,
-                    bottom: editor.socialPosition.contains("bottom")
-                        ? 20
-                        : null,
-                    left: editor.socialPosition.contains("left") ? 20 : null,
-                    right: editor.socialPosition.contains("right") ? 20 : null,
-
-                    child: Row(
-                      children: editor.selectedSocial.map((icon) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: editor.socialStyle == "normal"
-                                  ? Colors.transparent
-                                  : Colors.white,
-                              shape: editor.socialStyle == "circle"
-                                  ? BoxShape.circle
-                                  : BoxShape.rectangle,
-                              borderRadius: editor.socialStyle == "round"
-                                  ? BorderRadius.circular(10)
-                                  : null,
-                              border: editor.socialStyle == "round"
-                                  ? Border.all(color: Colors.white)
-                                  : null,
+          return Stack(
+            children: [
+              Screenshot(
+                controller: screenshotController,
+                child: GestureDetector(
+                  onTap: () {
+                    context.read<EditorProvider>().clearSelection();
+                  },
+                  child: Container(
+                    color: Colors.white,
+                    child: Stack(
+                      children: [
+                        /// VIDEO BACKGROUND
+                        if (_videoController != null &&
+                            _videoController!.value.isInitialized)
+                          Positioned.fill(
+                            child: FittedBox(
+                              fit: BoxFit.cover,
+                              child: SizedBox(
+                                width: _videoController!.value.size.width,
+                                height: _videoController!.value.size.height,
+                                child: VideoPlayer(_videoController!),
+                              ),
                             ),
-                            child: Image.network(
-                              icon["image"],
-                              width: 22,
-                              height: 22,
+                          )
+                        /// SELECT VIDEO BUTTON
+                        else if (widget.mode == "video")
+                          Positioned.fill(
+                            child: Center(
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.orange,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: pickVideo,
+                                icon: const Icon(Icons.video_library),
+                                label: const Text("Select Video"),
+                              ),
+                            ),
+                          )
+                        /// SELECT IMAGE BUTTON
+                        else if (widget.mode == "image")
+                          Positioned.fill(
+                            child: Center(
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.orange,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: pickBackgroundImage,
+                                icon: const Icon(Icons.image),
+                                label: const Text("Select Image"),
+                              ),
                             ),
                           ),
-                        );
-                      }).toList(),
+
+                        /// IMAGE BACKGROUND
+                        /// BACKGROUND IMAGE (API / SELECTED)
+                        if (editor.selectedBackground != null)
+                          Positioned.fill(
+                            child: Image.network(
+                              editor.selectedBackground!,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        /// INITIAL IMAGE (fallback)
+                        else if (widget.image != null)
+                          Positioned.fill(child: loadImage(widget.image!)),
+
+                        /// BRIGHTNESS EFFECT
+                        if (editor.brightness > 0)
+                          Positioned.fill(
+                            child: Container(
+                              color: Colors.white.withOpacity(
+                                editor.brightness,
+                              ),
+                            ),
+                          ),
+
+                        /// TEXTURE EFFECT
+                        if (editor.effectTexture != null)
+                          Positioned.fill(
+                            child: Opacity(
+                              opacity: editor.effectOpacity,
+                              child: Image.network(
+                                editor.effectTexture!,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+
+                        /// USER IMAGES
+                        ...List.generate(
+                          editor.images.length,
+                          (i) => imageWidget(i, canvasSize),
+                        ),
+
+                        /// TEXTS
+                        ...List.generate(
+                          editor.texts.length,
+                          (i) => textWidget(i, canvasSize),
+                        ),
+
+                        /// STICKERS
+                        ...List.generate(
+                          editor.canvasStickers.length,
+                          (i) => stickerWidget(i),
+                        ),
+
+                        /// FRAME
+                        if (editor.selectedFrame >= 0 &&
+                            editor.selectedFrame < frameWidgets.length)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: frameWidgets[editor.selectedFrame](),
+                            ),
+                          ),
+
+                        /// SOCIAL ICONS (move after frame)
+                        if (editor.showSocialIcons &&
+                            editor.selectedSocial.isNotEmpty)
+                          Positioned(
+                            top: editor.socialPosition.contains("bottom")
+                                ? null
+                                : 20,
+                            bottom: editor.socialPosition.contains("bottom")
+                                ? 20
+                                : null,
+                            left: editor.socialPosition.contains("left")
+                                ? 20
+                                : null,
+                            right: editor.socialPosition.contains("right")
+                                ? 20
+                                : null,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: editor.selectedSocial.map((icon) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      color: editor.socialStyle == "normal"
+                                          ? Colors.transparent
+                                          : Colors.white,
+                                      shape: editor.socialStyle == "circle"
+                                          ? BoxShape.circle
+                                          : BoxShape.rectangle,
+                                      borderRadius:
+                                          editor.socialStyle == "round"
+                                          ? BorderRadius.circular(8)
+                                          : null,
+                                      border: editor.socialStyle == "round"
+                                          ? Border.all(
+                                              color: Colors.orange.withValues(
+                                                alpha: 0.65,
+                                              ),
+                                              width: 1.2,
+                                            )
+                                          : null,
+                                      boxShadow: editor.socialStyle == "normal"
+                                          ? null
+                                          : const [
+                                              BoxShadow(
+                                                color: Colors.black12,
+                                                blurRadius: 4,
+                                                offset: Offset(0, 1),
+                                              ),
+                                            ],
+                                    ),
+                                    child: Image.network(
+                                      icon["image"],
+                                      width: 22,
+                                      height: 22,
+                                      errorBuilder: (_, __, ___) => const Icon(
+                                        Icons.public,
+                                        size: 20,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-              ],
-            ),
-          ),
-        ),
+                ),
+              ),
+              if (hasSelectedImage || hasSelectedText)
+                Positioned(
+                  bottom: 12,
+                  left: 16,
+                  right: 16,
+                  child: ImageRotationBar(
+                    rotation: hasSelectedImage
+                        ? ((editor.images[selectedImageIdx]["rotation"] ?? 0.0)
+                                  as num)
+                              .toDouble()
+                        : ((editor.texts[selectedTextIdx!]["rotation"] ?? 0.0)
+                                  as num)
+                              .toDouble(),
+                    onRotationChanged: (radians) {
+                      final provider = context.read<EditorProvider>();
+                      if (hasSelectedImage) {
+                        provider.setImageRotation(selectedImageIdx, radians);
+                      } else {
+                        provider.setTextRotation(selectedTextIdx!, radians);
+                      }
+                    },
+                    onRotateLeft90: () {
+                      final provider = context.read<EditorProvider>();
+                      if (hasSelectedImage) {
+                        provider.rotateImageBy(selectedImageIdx, -math.pi / 2);
+                      } else {
+                        provider.rotateTextBy(selectedTextIdx!, -math.pi / 2);
+                      }
+                    },
+                    onRotateRight90: () {
+                      final provider = context.read<EditorProvider>();
+                      if (hasSelectedImage) {
+                        provider.rotateImageBy(selectedImageIdx, math.pi / 2);
+                      } else {
+                        provider.rotateTextBy(selectedTextIdx!, math.pi / 2);
+                      }
+                    },
+                    onReset: () {
+                      final provider = context.read<EditorProvider>();
+                      if (hasSelectedImage) {
+                        provider.setImageRotation(selectedImageIdx, 0.0);
+                      } else {
+                        provider.setTextRotation(selectedTextIdx!, 0.0);
+                      }
+                    },
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
 
   /// IMAGE
-  Widget imageWidget(int index) {
+  Widget imageWidget(int index, Size canvasSize) {
     final editor = context.watch<EditorProvider>();
 
     var img = editor.images[index];
 
     bool isSelected = editor.selectedImageIndex == index;
+    final rect = Rect.fromLTWH(
+      (img["x"] as num).toDouble(),
+      (img["y"] as num).toDouble(),
+      (img["width"] as num).toDouble(),
+      (img["height"] as num).toDouble(),
+    );
+    final rotation = ((img["rotation"] ?? 0.0) as num).toDouble();
+    final flipX = img["flipX"] == true;
 
-    /// NOT SELECTED
-    if (!isSelected) {
-      return Positioned(
-        left: img["x"],
-        top: img["y"],
-
-        child: GestureDetector(
-          onTap: () {
-            context.read<EditorProvider>().selectImage(index);
-          },
-
-          child: SizedBox(
-            width: img["width"],
-            height: img["height"],
-
-            child: Transform(
-              alignment: Alignment.center,
-
-              transform: Matrix4.identity()
-                ..scale(img["flipX"] == true ? -1.0 : 1.0, 1.0),
-
-              child: kIsWeb
-                  ? Image.memory(img["bytes"], fit: BoxFit.cover)
-                  : Image.file(File(img["path"]), fit: BoxFit.cover),
-            ),
-          ),
-        ),
-      );
-    }
-
-    /// SELECTED
-    return Stack(
-      clipBehavior: Clip.none,
-
-      children: [
-        TransformableBox(
-          key: ValueKey("image_$index"),
-
-          rect: Rect.fromLTWH(img["x"], img["y"], img["width"], img["height"]),
-
-          handleAlignment: HandleAlignment.outside,
-
-          onChanged: (result, event) {
-            context.read<EditorProvider>().updateImageRect(index, result.rect);
-          },
-
-          contentBuilder: (context, rect, flip) {
-            return Container(
-              width: rect.width,
-              height: rect.height,
-
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.orange, width: 2),
+    return EditableImageOverlay(
+      key: ValueKey("image_$index"),
+      rect: rect,
+      rotation: rotation,
+      flipX: flipX,
+      isSelected: isSelected,
+      canvasSize: canvasSize,
+      onSelect: () {
+        context.read<EditorProvider>().selectImage(index);
+      },
+      onRectChanged: (newRect) {
+        context.read<EditorProvider>().updateImageRect(index, newRect);
+      },
+      onRotationChanged: (radians) {
+        context.read<EditorProvider>().setImageRotation(index, radians);
+      },
+      onFlip: () {
+        context.read<EditorProvider>().flipImage(index);
+      },
+      onRotate90: () {
+        context.read<EditorProvider>().rotateImageBy(index, math.pi / 2);
+      },
+      onDelete: () {
+        context.read<EditorProvider>().deleteImage(index);
+      },
+      child: kIsWeb
+          ? Image.memory(img["bytes"], fit: BoxFit.cover)
+          : Image.file(
+              File(img["path"]),
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                color: Colors.grey.shade200,
+                child: const Icon(Icons.broken_image, color: Colors.grey),
               ),
-
-              child: Transform(
-                alignment: Alignment.center,
-
-                transform: Matrix4.identity()
-                  ..scale(img["flipX"] == true ? -1.0 : 1.0, 1.0),
-
-                child: kIsWeb
-                    ? Image.memory(img["bytes"], fit: BoxFit.cover)
-                    : Image.file(File(img["path"]), fit: BoxFit.cover),
-              ),
-            );
-          },
-        ),
-
-        /// FLIP
-        Positioned(
-          top: img["y"] - 25,
-          left: img["x"] - 10,
-
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-
-            onPressed: () {
-              context.read<EditorProvider>().flipImage(index);
-            },
-
-            icon: const CircleAvatar(
-              radius: 12,
-              backgroundColor: Colors.blue,
-              child: Icon(Icons.flip, size: 14, color: Colors.white),
             ),
-          ),
-        ),
-
-        /// DELETE
-        Positioned(
-          top: img["y"] - 25,
-          left: img["x"] + img["width"] - 10,
-
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-
-            onPressed: () {
-              context.read<EditorProvider>().deleteImage(index);
-            },
-
-            icon: const CircleAvatar(
-              radius: 12,
-              backgroundColor: Colors.red,
-              child: Icon(Icons.close, size: 14, color: Colors.white),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
   /// TEXT
-  Widget textWidget(int index) {
+  Widget textWidget(int index, Size canvasSize) {
     final editor = context.watch<EditorProvider>();
 
     var text = editor.texts[index];
 
     bool isSelected = editor.selectedTextIndex == index;
+    final rect = Rect.fromLTWH(
+      (text["x"] as num).toDouble(),
+      (text["y"] as num).toDouble(),
+      (text["width"] as num).toDouble(),
+      (text["height"] as num).toDouble(),
+    );
+    final rotation = ((text["rotation"] ?? 0.0) as num).toDouble();
 
-    /// NOT SELECTED
-    if (!isSelected) {
-      return Positioned(
-        left: text["x"],
-        top: text["y"],
-
-        child: GestureDetector(
+    return EditableImageOverlay(
+      key: ValueKey("text_$index"),
+      rect: rect,
+      rotation: rotation,
+      isSelected: isSelected,
+      canvasSize: canvasSize,
+      onSelect: () {
+        context.read<EditorProvider>().selectText(index);
+      },
+      onRectChanged: (newRect) {
+        context.read<EditorProvider>().updateTextRect(index, newRect);
+      },
+      onRotationChanged: (radians) {
+        context.read<EditorProvider>().setTextRotation(index, radians);
+      },
+      actions: [
+        OverlayActionItem(
+          icon: Icons.edit_outlined,
+          color: Colors.black87,
+          tooltip: "Edit",
+          onTap: () => editText(index),
+        ),
+        OverlayActionItem(
+          icon: Icons.text_fields,
+          color: Colors.orange.shade700,
+          tooltip: "Font & Style",
+          onTap: changeFontSize,
+        ),
+        OverlayActionItem(
+          icon: Icons.palette_outlined,
+          color: Colors.blueGrey.shade700,
+          tooltip: "Color",
+          onTap: changeColor,
+        ),
+        OverlayActionItem(
+          icon: Icons.rotate_right,
+          color: Colors.orange.shade700,
+          tooltip: "Rotate 90°",
           onTap: () {
-            context.read<EditorProvider>().selectText(index);
-          },
-
-          child: Container(
-            width: text["width"],
-            height: text["height"],
-            alignment: Alignment.center,
-
-            child: Text(
-              text["text"],
-              textAlign: TextAlign.center,
-              style: getFontStyle(text["font"], text["size"], text["color"]),
-            ),
-          ),
-        ),
-      );
-    }
-
-    /// SELECTED
-    return Stack(
-      clipBehavior: Clip.none,
-
-      children: [
-        TransformableBox(
-          key: ValueKey("text_$index"),
-
-          rect: Rect.fromLTWH(
-            text["x"],
-            text["y"],
-            text["width"],
-            text["height"],
-          ),
-
-          onChanged: (result, event) {
-            context.read<EditorProvider>().updateTextRect(index, result.rect);
-          },
-
-          contentBuilder: (context, rect, flip) {
-            return Container(
-              width: rect.width,
-              height: rect.height,
-
-              alignment: Alignment.center,
-
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.orange, width: 2),
-              ),
-
-              child: FittedBox(
-                fit: BoxFit.contain,
-
-                child: Text(
-                  text["text"],
-                  textAlign: TextAlign.center,
-
-                  style: getFontStyle(
-                    text["font"],
-                    text["size"],
-                    text["color"],
-                  ),
-                ),
-              ),
-            );
+            context.read<EditorProvider>().rotateTextBy(index, math.pi / 2);
           },
         ),
-
-        /// DELETE
-        Positioned(
-          top: text["y"] - 25,
-          left: text["x"] + text["width"] - 10,
-
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-
-            onPressed: () {
-              context.read<EditorProvider>().deleteText(index);
-            },
-
-            icon: const CircleAvatar(
-              radius: 12,
-              backgroundColor: Colors.red,
-
-              child: Icon(Icons.close, size: 14, color: Colors.white),
-            ),
-          ),
-        ),
-
-        /// EDIT
-        Positioned(
-          top: text["y"] - 25,
-          left: text["x"] - 10,
-
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-
-            onPressed: () {
-              editText(index);
-            },
-
-            icon: const CircleAvatar(
-              radius: 12,
-              backgroundColor: Colors.blue,
-
-              child: Icon(Icons.edit, size: 14, color: Colors.white),
-            ),
-          ),
+        OverlayActionItem(
+          icon: Icons.delete_outline,
+          color: Colors.redAccent,
+          tooltip: "Delete",
+          onTap: () {
+            context.read<EditorProvider>().deleteText(index);
+          },
         ),
       ],
+      child: Container(
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(4),
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: Text(
+            text["text"],
+            textAlign: TextAlign.center,
+            style: getFontStyle(
+              text["font"] ?? "Roboto",
+              ((text["size"] ?? 28.0) as num).toDouble(),
+              text["color"] ?? Colors.white,
+              bold: text["bold"] ?? true,
+              italic: text["italic"] ?? false,
+              underline: text["underline"] ?? false,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1665,149 +2049,12 @@ class _PosterEditorState extends State<PosterEditor> {
   void openSocialSettings() {
     showModalBottomSheet(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            final editor = context.watch<EditorProvider>();
-
-            return Container(
-              height: 420,
-              padding: const EdgeInsets.all(10),
-
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    /// SHOW / HIDE
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Radio<bool>(
-                          value: true,
-                          groupValue: editor.showSocialIcons,
-                          onChanged: (v) {
-                            editor.toggleSocial(true);
-                          },
-                        ),
-                        const Text("Show Icon"),
-
-                        Radio<bool>(
-                          value: false,
-                          groupValue: editor.showSocialIcons,
-                          onChanged: (v) {
-                            editor.toggleSocial(false);
-                          },
-                        ),
-                        const Text("Hide Icon"),
-                      ],
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    /// STYLE
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Radio<String>(
-                          value: "normal",
-                          groupValue: editor.socialStyle,
-                          onChanged: (v) {
-                            editor.setSocialStyle(v!);
-                          },
-                        ),
-                        const Text("Normal"),
-
-                        Radio<String>(
-                          value: "circle",
-                          groupValue: editor.socialStyle,
-                          onChanged: (v) {
-                            editor.setSocialStyle(v!);
-                          },
-                        ),
-                        const Text("Circle"),
-
-                        Radio<String>(
-                          value: "round",
-                          groupValue: editor.socialStyle,
-                          onChanged: (v) {
-                            editor.setSocialStyle(v!);
-                          },
-                        ),
-                        const Text("Round Border"),
-                      ],
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    /// POSITION
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Radio<String>(
-                          value: "left",
-                          groupValue: editor.socialPosition,
-                          onChanged: (v) {
-                            editor.setSocialPosition(v!);
-                          },
-                        ),
-                        const Text("Left"),
-
-                        Radio<String>(
-                          value: "right",
-                          groupValue: editor.socialPosition,
-                          onChanged: (v) {
-                            editor.setSocialPosition(v!);
-                          },
-                        ),
-                        const Text("Right"),
-
-                        Radio<String>(
-                          value: "top_left",
-                          groupValue: editor.socialPosition,
-                          onChanged: (v) {
-                            editor.setSocialPosition(v!);
-                          },
-                        ),
-                        const Text("Top Left"),
-
-                        Radio<String>(
-                          value: "top_right",
-                          groupValue: editor.socialPosition,
-                          onChanged: (v) {
-                            editor.setSocialPosition(v!);
-                          },
-                        ),
-                        const Text("Top Right"),
-                      ],
-                    ),
-
-                    const SizedBox(height: 15),
-
-                    /// SOCIAL CHECKBOXES
-                    Wrap(
-                      children: editor.socialIcons.map((icon) {
-                        bool selected = editor.selectedSocial.any(
-                          (e) => e["name"] == icon["name"],
-                        );
-
-                        return SizedBox(
-                          width: 150,
-                          child: CheckboxListTile(
-                            title: Text(icon["name"]),
-                            value: selected,
-                            onChanged: (v) {
-                              editor.toggleSocialIcon(icon, v!);
-                            },
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => const SocialSettingsSheet(),
     );
   }
 }

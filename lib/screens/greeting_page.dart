@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../providers/category_provider.dart';
 import 'PosterEditor.dart';
 
 class GreetingPage extends StatefulWidget {
@@ -21,26 +25,46 @@ class _GreetingPageState extends State<GreetingPage> {
   @override
   void initState() {
     super.initState();
-    loadJson();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      loadJson();
+    });
   }
 
   Future<void> loadJson() async {
-    final String response = await rootBundle.loadString(
-      'assets/json/data.json',
-    );
-
-    final data = json.decode(response);
+    final provider = Provider.of<CategoryProvider>(context, listen: false);
 
     List allPosters = [];
 
-    for (var category in data["categories"]) {
-      allPosters.addAll(category["sub_categories"]);
+    if (provider.categories.isNotEmpty) {
+      for (var category in provider.categories) {
+        if (category["sub_categories"] != null) {
+          allPosters.addAll(category["sub_categories"]);
+        }
+      }
     }
 
-    setState(() {
-      posters = allPosters;
-      filtered = posters;
-    });
+    if (allPosters.isEmpty) {
+      try {
+        final String response = await rootBundle.loadString(
+          'assets/json/data.json',
+        );
+        final data = json.decode(response);
+        for (var category in data["categories"]) {
+          if (category["sub_categories"] != null) {
+            allPosters.addAll(category["sub_categories"]);
+          }
+        }
+      } catch (e) {
+        print("Error loading fallback data.json: $e");
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        posters = allPosters;
+        filtered = posters;
+      });
+    }
   }
 
   void search(String value) {
@@ -227,12 +251,40 @@ class _VideoThumbnailWidgetState extends State<VideoThumbnailWidget> {
   @override
   void initState() {
     super.initState();
+    _loadThumbnail();
+  }
 
-    controller = VideoPlayerController.network(widget.url)
-      ..initialize().then((_) {
-        controller!.pause(); // only preview frame
+  Future<void> _loadThumbnail() async {
+    try {
+      final file = await DefaultCacheManager().getSingleFile(widget.url);
+      if (!mounted) return;
+
+      controller = VideoPlayerController.file(File(file.path));
+      await controller!.initialize();
+      if (mounted) {
+        controller!.pause();
         setState(() {});
-      });
+      }
+    } catch (e) {
+      print("Video thumbnail init error: $e");
+      try {
+        if (!mounted) return;
+        controller = VideoPlayerController.networkUrl(
+          Uri.parse(widget.url),
+          httpHeaders: const {
+            'User-Agent':
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1',
+          },
+        );
+        await controller!.initialize();
+        if (mounted) {
+          controller!.pause();
+          setState(() {});
+        }
+      } catch (fallbackErr) {
+        print("Video thumbnail fallback error: $fallbackErr");
+      }
+    }
   }
 
   @override
@@ -244,7 +296,12 @@ class _VideoThumbnailWidgetState extends State<VideoThumbnailWidget> {
   @override
   Widget build(BuildContext context) {
     if (controller == null || !controller!.value.isInitialized) {
-      return Container(color: Colors.grey.shade300);
+      return Container(
+        color: Colors.grey.shade200,
+        child: const Center(
+          child: Icon(Icons.play_circle_fill, color: Colors.orange, size: 36),
+        ),
+      );
     }
 
     return SizedBox.expand(

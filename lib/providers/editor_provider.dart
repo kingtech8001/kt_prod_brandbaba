@@ -1,9 +1,8 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 class EditorProvider extends ChangeNotifier {
@@ -15,8 +14,7 @@ class EditorProvider extends ChangeNotifier {
   /// ---------------------------
   /// API BASE URL
   /// ---------------------------
-  final String baseUrl =
-      "https://us-central1-pdf-merge-a77ae.cloudfunctions.net/api";
+  final String baseUrl = "https://apiengine.kingtechnology.in/api";
 
   /// ---------------------------
   /// JSON / API DATA
@@ -139,11 +137,7 @@ class EditorProvider extends ChangeNotifier {
   /// ---------------------------
   Future<void> loadGraphics() async {
     try {
-      final response = await http.get(
-        Uri.parse(
-          "https://us-central1-pdf-merge-a77ae.cloudfunctions.net/api/graphics",
-        ),
-      );
+      final response = await http.get(Uri.parse("$baseUrl/graphics"));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -203,18 +197,24 @@ class EditorProvider extends ChangeNotifier {
   }
 
   /// ---------------------------
-  /// LOAD SOCIAL ICONS
+  /// LOAD SOCIAL ICONS (API)
   /// ---------------------------
   Future<void> loadSocialIcons() async {
-    final response = await rootBundle.loadString(
-      "assets/json/social_icons.json",
-    );
+    try {
+      final response = await http.get(Uri.parse("$baseUrl/social-icons"));
 
-    final data = json.decode(response);
-
-    socialIcons = data["social"];
-
-    selectedSocial = List.from(socialIcons);
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data != null && data["social"] != null) {
+          socialIcons = List.from(data["social"]);
+          selectedSocial = List.from(socialIcons);
+        }
+      } else {
+        print("Social Icons API ERROR: ${response.statusCode}");
+      }
+    } catch (e) {
+      print("Social Icons API Error: $e");
+    }
 
     notifyListeners();
   }
@@ -234,19 +234,27 @@ class EditorProvider extends ChangeNotifier {
       "size": 28.0,
       "color": Colors.white,
       "font": "Roboto",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "rotation": 0.0,
     });
     selectedTextIndex = texts.length - 1;
+    selectedImageIndex = null;
+    selectedStickerIndex = null;
     notifyListeners();
   }
 
   /// UPDATE TEXT
   void updateText(int index, String value) {
+    if (index < 0 || index >= texts.length) return;
     texts[index]["text"] = value;
     notifyListeners();
   }
 
   /// DELETE TEXT
   void deleteText(int index) {
+    if (index < 0 || index >= texts.length) return;
     texts.removeAt(index);
     selectedTextIndex = null;
     notifyListeners();
@@ -255,22 +263,35 @@ class EditorProvider extends ChangeNotifier {
   /// SELECT TEXT
   void selectText(int index) {
     selectedTextIndex = index;
+    selectedImageIndex = null;
+    selectedStickerIndex = null;
     notifyListeners();
   }
 
   /// UPDATE POSITION + SIZE
   void updateTextRect(int index, Rect rect) {
+    if (index < 0 || index >= texts.length) return;
     var text = texts[index];
-    double oldWidth = text["width"];
-    double oldHeight = text["height"];
     text["x"] = rect.left;
     text["y"] = rect.top;
-    text["width"] = rect.width;
-    text["height"] = rect.height;
-    double scaleX = rect.width / oldWidth;
-    double scaleY = rect.height / oldHeight;
-    double scale = (scaleX + scaleY) / 2;
+    text["width"] = rect.width.clamp(40.0, 600.0);
+    text["height"] = rect.height.clamp(40.0, 600.0);
     text["size"] = (text["height"] * 0.6).clamp(10.0, 200.0);
+    notifyListeners();
+  }
+
+  /// SET TEXT ROTATION IN RADIANS
+  void setTextRotation(int index, double radians) {
+    if (index < 0 || index >= texts.length) return;
+    texts[index]["rotation"] = _normalizeAngle(radians);
+    notifyListeners();
+  }
+
+  /// ROTATE TEXT BY DELTA RADIANS
+  void rotateTextBy(int index, double deltaRadians) {
+    if (index < 0 || index >= texts.length) return;
+    final current = ((texts[index]["rotation"] ?? 0.0) as num).toDouble();
+    texts[index]["rotation"] = _normalizeAngle(current + deltaRadians);
     notifyListeners();
   }
 
@@ -288,17 +309,54 @@ class EditorProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// FONT SIZE CHANGE
+  void changeTextSize(double size) {
+    if (selectedTextIndex == null) return;
+    final idx = selectedTextIndex!;
+    texts[idx]["size"] = size.clamp(10.0, 200.0);
+    notifyListeners();
+  }
+
+  /// TOGGLE BOLD
+  void toggleTextBold() {
+    if (selectedTextIndex == null) return;
+    final idx = selectedTextIndex!;
+    texts[idx]["bold"] = !(texts[idx]["bold"] ?? true);
+    notifyListeners();
+  }
+
+  /// TOGGLE ITALIC
+  void toggleTextItalic() {
+    if (selectedTextIndex == null) return;
+    final idx = selectedTextIndex!;
+    texts[idx]["italic"] = !(texts[idx]["italic"] ?? false);
+    notifyListeners();
+  }
+
+  /// TOGGLE UNDERLINE
+  void toggleTextUnderline() {
+    if (selectedTextIndex == null) return;
+    final idx = selectedTextIndex!;
+    texts[idx]["underline"] = !(texts[idx]["underline"] ?? false);
+    notifyListeners();
+  }
+
   /// ---------------------------
   /// IMAGES
   /// ---------------------------
 
   /// ADD IMAGE
   void addImage(Map<String, dynamic> data) {
-    images.add(data);
+    images.add({
+      ...data,
+      "rotation": ((data["rotation"] ?? 0.0) as num).toDouble(),
+    });
 
     selectedImageIndex = images.length - 1;
 
     selectedTextIndex = null;
+
+    selectedStickerIndex = null;
 
     notifyListeners();
   }
@@ -316,6 +374,7 @@ class EditorProvider extends ChangeNotifier {
 
   /// DELETE IMAGE
   void deleteImage(int index) {
+    if (index < 0 || index >= images.length) return;
     images.removeAt(index);
 
     selectedImageIndex = null;
@@ -325,6 +384,7 @@ class EditorProvider extends ChangeNotifier {
 
   /// UPDATE IMAGE POSITION / SIZE
   void updateImageRect(int index, Rect rect) {
+    if (index < 0 || index >= images.length) return;
     var img = images[index];
 
     img["x"] = rect.left;
@@ -338,11 +398,38 @@ class EditorProvider extends ChangeNotifier {
 
   /// FLIP IMAGE
   void flipImage(int index) {
+    if (index < 0 || index >= images.length) return;
     var img = images[index];
 
     img["flipX"] = !(img["flipX"] ?? false);
 
     notifyListeners();
+  }
+
+  /// SET IMAGE ROTATION IN RADIANS (normalized to [-pi, pi])
+  void setImageRotation(int index, double radians) {
+    if (index < 0 || index >= images.length) return;
+    images[index]["rotation"] = _normalizeAngle(radians);
+    notifyListeners();
+  }
+
+  /// ROTATE IMAGE BY DELTA RADIANS
+  void rotateImageBy(int index, double deltaRadians) {
+    if (index < 0 || index >= images.length) return;
+    final current = ((images[index]["rotation"] ?? 0.0) as num).toDouble();
+    images[index]["rotation"] = _normalizeAngle(current + deltaRadians);
+    notifyListeners();
+  }
+
+  double _normalizeAngle(double angle) {
+    double a = angle;
+    while (a > math.pi) {
+      a -= 2 * math.pi;
+    }
+    while (a < -math.pi) {
+      a += 2 * math.pi;
+    }
+    return a;
   }
 
   /// ---------------------------
@@ -525,6 +612,38 @@ class EditorProvider extends ChangeNotifier {
   void setSocialIcons(List data) {
     socialIcons = data;
     selectedSocial = List.from(data);
+    notifyListeners();
+  }
+
+  /// RESET EDITOR STATE FOR NEW POSTER SESSION
+  void resetEditor() {
+    texts = [];
+    images = [];
+    canvasStickers = [];
+
+    selectedTextIndex = null;
+    selectedImageIndex = null;
+    selectedStickerIndex = null;
+
+    backgroundImage = null;
+    backgroundBytes = null;
+    selectedBackground = null;
+    selectedVideoPath = null;
+
+    selectedFrame = -1;
+    showIcons = [true, true, true, true, true, true];
+
+    activeTool = "";
+
+    effectTexture = null;
+    brightness = 0.0;
+    effectOpacity = 0.5;
+    showEffectsPanel = false;
+
+    showSocialIcons = false;
+    socialPosition = "top_left";
+    socialStyle = "normal";
+
     notifyListeners();
   }
 }

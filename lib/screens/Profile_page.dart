@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
 import '../services/auth_page.dart';
+import '../utils/snackbar_helper.dart';
 import 'edit_profile_page.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -71,9 +72,7 @@ class _ProfilePageState extends State<ProfilePage> {
         (route) => false,
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res["message"] ?? "Something went wrong")),
-      );
+      SnackBarHelper.error(context, res["message"] ?? "Something went wrong");
     }
   }
 

@@ -76,7 +76,12 @@ class _HomePageState extends State<HomePage> {
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [title(category["name"]), index == 0 ? servicesUI(category["sub_categories"]) : postersUI(category["sub_categories"], category["name"])],
+          children: [
+            title(category["name"]),
+            index == 0
+                ? servicesUI(category["sub_categories"])
+                : postersUI(category["sub_categories"], category["name"]),
+          ],
         );
       }),
     );
@@ -91,11 +96,23 @@ class _HomePageState extends State<HomePage> {
         children: [
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.orange.shade100, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade100,
+              borderRadius: BorderRadius.circular(10),
+            ),
             child: const Text("King Technology"),
           ),
-          const Text("BrandBaba", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          const Row(children: [Icon(Icons.grid_view), SizedBox(width: 10), Icon(Icons.notifications)]),
+          const Text(
+            "BrandBaba",
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          const Row(
+            children: [
+              Icon(Icons.grid_view),
+              SizedBox(width: 10),
+              Icon(Icons.notifications),
+            ],
+          ),
         ],
       ),
     );
@@ -108,13 +125,19 @@ class _HomePageState extends State<HomePage> {
       height: 140,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
-        gradient: const LinearGradient(colors: [Colors.orange, Colors.deepOrange]),
+        gradient: const LinearGradient(
+          colors: [Colors.orange, Colors.deepOrange],
+        ),
       ),
       child: const Center(
         child: Text(
           "Lifetime Brandbaba Offer\n₹997",
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -124,7 +147,10 @@ class _HomePageState extends State<HomePage> {
   Widget title(String text) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-      child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      child: Text(
+        text,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
     );
   }
 
@@ -166,7 +192,10 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Text(days[day.weekday % 7]),
                   const SizedBox(height: 5),
-                  Text(day.day.toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    day.day.toString(),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
             ),
@@ -184,7 +213,12 @@ class _HomePageState extends State<HomePage> {
     }).toList();
 
     if (todaysFestivals.isEmpty) {
-      return Container(height: 150, margin: const EdgeInsets.all(15), alignment: Alignment.center, child: const Text("No Festival"));
+      return Container(
+        height: 150,
+        margin: const EdgeInsets.all(15),
+        alignment: Alignment.center,
+        child: const Text("No Festival"),
+      );
     }
 
     return SizedBox(
@@ -197,7 +231,12 @@ class _HomePageState extends State<HomePage> {
 
           return GestureDetector(
             onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => PosterEditor(image: festival["image"])));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PosterEditor(image: festival["image"]),
+                ),
+              );
             },
             child: Container(
               width: 250,
@@ -226,22 +265,37 @@ class _HomePageState extends State<HomePage> {
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: services.length,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: crossAxisCount, mainAxisSpacing: 15, crossAxisSpacing: 15, childAspectRatio: 0.8),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: crossAxisCount,
+          mainAxisSpacing: 15,
+          crossAxisSpacing: 15,
+          childAspectRatio: 0.72,
+        ),
         itemBuilder: (context, index) {
           var service = services[index];
 
           return Column(
             children: [
-              Container(
-                height: 70,
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade100,
-                  borderRadius: BorderRadius.circular(15),
-                  image: DecorationImage(image: NetworkImage(service["image"]), fit: BoxFit.cover),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.orange.shade100,
+                    borderRadius: BorderRadius.circular(15),
+                    image: DecorationImage(
+                      image: NetworkImage(service["image"]),
+                      fit: BoxFit.cover,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
-              Text(service["name"], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+              Text(
+                service["name"],
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
             ],
           );
         },
@@ -271,7 +325,8 @@ class _HomePageState extends State<HomePage> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => PosterSelectPage(title: titleName, posters: filtered),
+                    builder: (_) =>
+                        PosterSelectPage(title: titleName, posters: filtered),
                   ),
                 );
               },
@@ -280,7 +335,10 @@ class _HomePageState extends State<HomePage> {
                 margin: const EdgeInsets.only(right: 10),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  image: DecorationImage(image: NetworkImage(poster["image"]), fit: BoxFit.cover),
+                  image: DecorationImage(
+                    image: NetworkImage(poster["image"]),
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
             );

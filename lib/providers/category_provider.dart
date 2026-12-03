@@ -16,16 +16,14 @@ class CategoryProvider extends ChangeNotifier {
       notifyListeners();
 
       final response = await http.get(
-        Uri.parse(
-          "https://us-central1-pdf-merge-a77ae.cloudfunctions.net/api/categories",
-        ),
+        Uri.parse("https://apiengine.kingtechnology.in/api/categories"),
       );
 
       print("CATEGORY STATUS: ${response.statusCode}");
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        categories = data["categories"];
+        categories = data["categories"] ?? [];
       } else {
         print("Category API Error: ${response.statusCode}");
       }
@@ -44,17 +42,14 @@ class CategoryProvider extends ChangeNotifier {
       notifyListeners();
 
       final response = await http.get(
-        Uri.parse(
-          "https://us-central1-pdf-merge-a77ae.cloudfunctions.net/api/calendar/holidays",
-        ),
+        Uri.parse("https://apiengine.kingtechnology.in/api/calendar/holidays"),
       );
 
       print("CALENDAR STATUS: ${response.statusCode}");
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-
-        holidays = data["holidays"];
+        holidays = data["holidays"] ?? [];
       } else {
         print("Calendar API Error: ${response.statusCode}");
       }

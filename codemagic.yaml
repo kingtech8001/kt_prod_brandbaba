@@ -1,0 +1,201 @@
+definitions:
+  ios_artifacts: &ios_artifacts
+    - build/ios/ipa/*.ipa
+    - build/ios/archive/*.xcarchive
+    - /tmp/xcodebuild_logs/*.log
+  email_publishing: &email_publishing
+    email:
+      recipients:
+        - kingtech8001@gmail.com
+      notify:
+        success: true
+        failure: true
+  setup_ios_signing: &setup_ios_signing
+    name: Configure iOS code signing
+    script: |
+      set -e
+      for VAR in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
+        if [ -z "${!VAR:-}" ]; then
+          echo "$VAR is not configured in the app_store_connect group."
+          exit 1
+        fi
+      done
+      # The app-store-connect CLI reads the key id from this variable name
+      export APP_STORE_CONNECT_KEY_IDENTIFIER="$APP_STORE_CONNECT_KEY_ID"
+      echo "APP_STORE_CONNECT_KEY_IDENTIFIER=$APP_STORE_CONNECT_KEY_ID" >> "$CM_ENV"
+      keychain initialize
+      app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+      keychain add-certificates
+      xcode-project use-profiles
+
+  # Build number = latest TestFlight / App Store Connect number + 1
+  build_ios_ipa: &build_ios_ipa
+    name: Build iOS IPA
+    script: |
+      set -e
+      case "${APP_STORE_APPLE_ID:-}" in
+        ""|*[!0-9]*)
+          echo "APP_STORE_APPLE_ID must be the numeric Apple ID of the app."
+          exit 1
+          ;;
+      esac
+      LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || true)
+      case "$LATEST_BUILD_NUMBER" in
+        ""|*[!0-9]*) echo "No previous build number found (got: '${LATEST_BUILD_NUMBER}'), starting from 0"; LATEST_BUILD_NUMBER=0 ;;
+      esac
+      BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
+      BUILD_NAME=$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')
+      echo "Latest App Store Connect build: $LATEST_BUILD_NUMBER -> building $BUILD_NAME ($BUILD_NUMBER)"
+      flutter build ipa --release \
+        --export-options-plist=/Users/builder/export_options.plist \
+        --build-name="$BUILD_NAME" \
+        --build-number="$BUILD_NUMBER"
+
+# Builds are started by the GitHub Action (.github/workflows/deploy_codemagic.yml)
+# through the Codemagic API. There is intentionally NO `triggering:` block here:
+# adding one would start every build twice.
+workflows:
+  # ============================================================================
+  # IOS WORKFLOWS
+  # ============================================================================
+  ios-development:
+    name: Brand Baba - iOS - Development - TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      groups:
+        - app_store_connect
+      flutter: stable   # tip: replace with your exact version from `flutter --version`, e.g. 3.44.2
+      xcode: latest
+      cocoapods: default
+      vars:
+        BUNDLE_ID: kt.prod.brand.baba.com
+        APP_STORE_APPLE_ID: 6841467448
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - *setup_ios_signing
+      - *build_ios_ipa
+    artifacts: *ios_artifacts
+    publishing:
+      <<: *email_publishing
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_ID
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: false   # build still lands in TestFlight (internal testers)
+
+  ios-production:
+    name: Brand Baba - iOS - Production - App Store
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      groups:
+        - app_store_connect
+      flutter: stable   # keep the same value as ios-development
+      xcode: latest
+      cocoapods: default
+      vars:
+        BUNDLE_ID: kt.prod.brand.baba.com
+        APP_STORE_APPLE_ID: 6841467448
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - *setup_ios_signing
+      - *build_ios_ipa
+    artifacts: *ios_artifacts
+    publishing:
+      <<: *email_publishing
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_ID
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: false   # not needed for App Store submission
+        submit_to_app_store: true
+        cancel_previous_submissions: true
+        release_type: AFTER_APPROVAL
+
+# ==========================================================
+# ANDROID WORKFLOWS - RESERVED FOR FUTURE USE
+# To enable: uncomment everything below, set PACKAGE_NAME, add the google_play
+# group variables in Codemagic, and enable the Android lines in deploy_codemagic.yml
+# ==========================================================
+#
+# (add these two blocks to the `definitions:` section when enabling Android)
+#
+#  android_artifacts: &android_artifacts
+#    - build/app/outputs/bundle/release/*.aab
+#    - build/app/outputs/mapping/release/mapping.txt
+#  setup_android_signing: &setup_android_signing
+#    name: Configure Android release signing
+#    script: |
+#      set -e
+#      if [ -z "${CM_KEYSTORE:-}" ]; then
+#        echo "CM_KEYSTORE is not configured. Add it as a base64-encoded secret in the google_play group."
+#        exit 1
+#      fi
+#      printf '%s' "$CM_KEYSTORE" | base64 --decode > "$CM_BUILD_DIR/keystore.jks"
+#      echo "CM_KEYSTORE_PATH=$CM_BUILD_DIR/keystore.jks" >> "$CM_ENV"
+#  build_android_aab: &build_android_aab
+#    name: Build Android AAB
+#    script: |
+#      set -e
+#      export GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS="$GCP_SERVICE_ACCOUNT_KEY"
+#      LATEST_BUILD_NUMBER=$(google-play get-latest-build-number --package-name "$PACKAGE_NAME")
+#      BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
+#      BUILD_NAME=$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')
+#      echo "Latest Play build: $LATEST_BUILD_NUMBER -> building $BUILD_NAME ($BUILD_NUMBER)"
+#      flutter build appbundle --release \
+#        --android-skip-build-dependency-validation \
+#        --build-name="$BUILD_NAME" \
+#        --build-number="$BUILD_NUMBER"
+#
+# (add these two blocks under `workflows:`)
+#
+#  android-development:
+#    name: Brand Baba - Android - Development - Play closed testing
+#    instance_type: mac_mini_m2
+#    max_build_duration: 60
+#    environment:
+#      groups:
+#        - google_play
+#      flutter: stable
+#      java: 17
+#      vars:
+#        PACKAGE_NAME: YOUR_ANDROID_PACKAGE_NAME
+#        GOOGLE_PLAY_TRACK: closed-development   # must match your closed-testing track name in Play Console
+#    scripts:
+#      - name: Get Flutter packages
+#        script: flutter pub get
+#      - *setup_android_signing
+#      - *build_android_aab
+#    artifacts: *android_artifacts
+#    publishing:
+#      <<: *email_publishing
+#      google_play:
+#        credentials: $GCP_SERVICE_ACCOUNT_KEY
+#        track: $GOOGLE_PLAY_TRACK
+#
+#  android-production:
+#    name: Brand Baba - Android - Production - Play Store
+#    instance_type: mac_mini_m2
+#    max_build_duration: 60
+#    environment:
+#      groups:
+#        - google_play
+#      flutter: stable
+#      java: 17
+#      vars:
+#        PACKAGE_NAME: YOUR_ANDROID_PACKAGE_NAME
+#        GOOGLE_PLAY_TRACK: production
+#    scripts:
+#      - name: Get Flutter packages
+#        script: flutter pub get
+#      - *setup_android_signing
+#      - *build_android_aab
+#    artifacts: *android_artifacts
+#    publishing:
+#      <<: *email_publishing
+#      google_play:
+#        credentials: $GCP_SERVICE_ACCOUNT_KEY
+#        track: $GOOGLE_PLAY_TRACK

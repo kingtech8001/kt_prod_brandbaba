@@ -7,17 +7,17 @@
         {
           "id": 101,
           "name": "Logo Design",
-          "image": "https://picsum.photos/200?random=1"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/logo.png"
         },
         {
           "id": 102,
           "name": "Custom Frame",
-          "image": "https://picsum.photos/200?random=2"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/business_card.png"
         },
         {
           "id": 103,
           "name": "Letterhead Design",
-          "image": "https://picsum.photos/200?random=3"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/flyer.png"
         }
       ]
     },
@@ -29,28 +29,28 @@
         {
           "id": 201,
           "name": "Poster 1",
-          "image": "https://picsum.photos/300/400?random=4"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/poster1.jpg"
         },
         {
           "id": 202,
           "name": "Poster 2",
-          "image": "https://picsum.photos/300/400?random=5"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/poster2.jpg"
         },
         {
           "id": 203,
           "name": "Poster 3",
-          "image": "https://picsum.photos/300/400?random=6"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/poster3.jpg"
         },
 
         {
           "id": 204,
           "name": "Holika Video 1",
-          "video": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+          "video": "https://apiengine.kingtechnology.in/brandbaba/videos/sample1.mp4"
         },
         {
           "id": 205,
           "name": "Holika Video 2",
-          "video": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"
+          "video": "https://apiengine.kingtechnology.in/brandbaba/videos/sample2.mp4"
         }
       ]
     },
@@ -62,23 +62,23 @@
         {
           "id": 301,
           "name": "Developer Poster",
-          "image": "https://picsum.photos/300/400?random=7"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/brand1.jpg"
         },
         {
           "id": 302,
           "name": "Digital Marketing",
-          "image": "https://picsum.photos/300/400?random=8"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/brand2.jpg"
         },
         {
           "id": 303,
           "name": "Web Design",
-          "image": "https://picsum.photos/300/400?random=9"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/quote1.jpg"
         },
 
         {
           "id": 304,
           "name": "Software Promo",
-          "video": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+          "video": "https://apiengine.kingtechnology.in/brandbaba/videos/sample1.mp4"
         }
       ]
     },
@@ -90,28 +90,28 @@
         {
           "id": 401,
           "name": "Motivational",
-          "image": "https://picsum.photos/300/400?random=10"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/quote1.jpg"
         },
         {
           "id": 402,
           "name": "Business Quote",
-          "image": "https://picsum.photos/300/400?random=11"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/quote2.jpg"
         },
         {
           "id": 403,
           "name": "Success Poster",
-          "image": "https://picsum.photos/300/400?random=12"
+          "image": "https://apiengine.kingtechnology.in/brandbaba/categories/poster1.jpg"
         },
 
         {
           "id": 404,
           "name": "Motivation Video",
-          "video": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"
+          "video": "https://apiengine.kingtechnology.in/brandbaba/videos/sample1.mp4"
         },
         {
           "id": 405,
           "name": "Success Video",
-          "video": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4"
+          "video": "https://apiengine.kingtechnology.in/brandbaba/videos/sample2.mp4"
         }
       ]
     }
